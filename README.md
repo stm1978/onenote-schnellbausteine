@@ -1,6 +1,6 @@
 # OneNote Schnellbausteine
 
-**Entwicklungsstand: eingeschränkte Text-Variante (unveröffentlicht)**
+**Entwicklungsstand: Version 1.0 (unveröffentlichter Testkandidat)**
 von **Stefan Malter | Malter365.de**
 
 OneNote Schnellbausteine ist ein bewusst kleines, lokales COM-Add-in für **OneNote
@@ -39,15 +39,14 @@ kopierten OneMore-Quellcode.
 > Schutzmaßnahmen nicht umgehen und den Installer nicht weitergeben.
 
 > [!IMPORTANT]
-> Dies ist eine öffentliche Testversion. Bitte wichtige OneNote-Notizbücher wie
-> gewohnt synchronisieren bzw. sichern.
+> Bitte wichtige OneNote-Notizbücher wie gewohnt synchronisieren bzw. sichern.
 
 Derzeit ist **kein Installer zur Nutzung oder Weitergabe empfohlen**. Die
-eingeschränkte Text-Variante ist noch nicht veröffentlicht und muss erst in
+Version 1.0 ist noch nicht veröffentlicht und muss erst in
 OneNote validiert werden. Die Defender-Erkennung ist ebenfalls ungeklärt.
 
 Das vorhandene Setup ist für 32- und 64-Bit-OneNote ausgelegt und installiert
-für das aktuelle Windows-Konto. Die neue Text-Variante ist damit noch nicht
+für das aktuelle Windows-Konto. Version 1.0 ist damit noch nicht
 für die Verteilung freigegeben.
 
 **Voraussetzungen:** Windows 10/11, .NET Framework 4.8 und OneNote Desktop aus
@@ -67,14 +66,14 @@ Lokale Schnellbausteine werden durch Upgrade oder Deinstallation nicht gelöscht
 
 ## Bedienung
 
-Der noch unveröffentlichte Stand ist auf Textbausteine beschränkt. Vor dem
+Der noch unveröffentlichte Stand unterstützt Text, Listen, Tabellen und Bilder. Vor dem
 Namensdialog wird die Seitenstruktur einschließlich Auswahlmarkierungen
-(`piSelection`) aufgenommen. Erkannte ausgewählte Freihandzeichnungen, Bilder,
-Tabellen und Dateien werden sichtbar abgelehnt. Nach der Extraktion wird das
-Fragment zusätzlich auf unterstützte Textstrukturen geprüft.
+(`piSelection`) aufgenommen. Erkannte ausgewählte Freihandzeichnungen und
+eingebettete Dateien werden sichtbar abgelehnt. Nach der Extraktion wird das
+Fragment zusätzlich auf unterstützte Inhaltsstrukturen geprüft.
 Die Auswahl wird nach dem Dialog nicht erneut gelesen.
 
-1. Text auf einer OneNote-Seite markieren.
+1. Text, eine Liste, eine Tabelle oder ein Bild auf einer OneNote-Seite markieren.
 2. Im Kontextmenü von Text oder Outline-Handle
    **Als Schnellbaustein speichern...** wählen und einen eindeutigen Namen
    eingeben. Bei Namenskonflikten wird explizit nachgefragt, ob überschrieben
@@ -86,8 +85,8 @@ Die Auswahl wird nach dem Dialog nicht erneut gelesen.
    Verwaltung zum Umbenennen oder Löschen nach Bestätigung.
 
 Beim Einfügen ersetzt ein Baustein markierten Text wie in Word. Reine
-Textfragmente werden direkt in den Lauf eingefügt. Textblöcke wie Listen
-oder mehrere Absätze teilen den aktuellen Absatz und
+Textfragmente werden direkt in den Lauf eingefügt. Blöcke wie Listen,
+Tabellen, Bilder oder mehrere Absätze teilen den aktuellen Absatz und
 werden dazwischen eingesetzt. Bei einem technisch nicht eindeutig teilbaren
 Cursor in Hyperlink- oder MathML-Inhalt wird der Baustein hinter dem betroffenen
 Absatz eingefügt; der Spezialinhalt bleibt unverändert. Nach dem Klick auf einen
@@ -126,8 +125,9 @@ einer zufälligen ID als eigene XML-Datei in `snippets`; Namen werden nie als
 Dateinamen verwendet. Schreibvorgänge erfolgen über eine temporäre Datei im
 gleichen Verzeichnis und anschließendes atomisches Ersetzen. OneNote-`TagDef`-
 und `QuickStyleDef`-Abhängigkeiten werden mitgespeichert und beim Einfügen auf
-die Zielseite abgebildet. Alte Bausteine mit anderen Inhalten bleiben auf der
-Festplatte und können verwaltet oder gelöscht werden, werden aber nicht eingefügt.
+die Zielseite abgebildet. Bilder werden als Base64 gespeichert. Alte Bausteine
+mit nicht unterstützten Inhalten bleiben auf der Festplatte und können verwaltet
+oder gelöscht werden, werden aber nicht eingefügt.
 
 ## Einschränkungen
 
@@ -136,10 +136,9 @@ Festplatte und können verwaltet oder gelöscht werden, werden aber nicht eingef
 - Nur OneNote Desktop für Windows; nicht OneNote im Web, macOS oder die alte
   Windows-10-Store-App.
 - Keine Cloud-Synchronisierung, Kategorien, KI, Vorlagen oder Platzhalter.
-- Nur Textbausteine mit unterstützter Text-, Absatz-, Listen- und Tag-Struktur
-  sind im unveröffentlichten Stand vorgesehen. Auswahlen mit erkannten Bildern,
-  Tabellen (auch Text in Tabellen), eingebetteten Dateien oder Freihand werden
-  ebenso wie unbekannte Fragmentstrukturen sichtbar abgelehnt.
+- Text, Listen, Tabellen und Bilder sind vorgesehen; ihre Verwendung muss im
+  aktuellen Stand noch in OneNote geprüft werden. Eingebettete Dateien,
+  Freihand und unbekannte Fragmentstrukturen werden sichtbar abgelehnt.
 - Tester melden für Beta 0.2.5 weiterhin falsche Anordnung zusammengesetzter
   Zeichnungen und einfarbige Rainbow-Striche. Die XML-Roundtrip-Tests belegen
   keine originalgetreue Darstellung in OneNote; diese Fehler sind noch offen.
@@ -166,7 +165,7 @@ Festplatte und können verwaltet oder gelöscht werden, werden aber nicht eingef
   neu starten. Bleibt das Problem bestehen, bitte ein
   [GitHub-Issue](https://github.com/stm1978/onenote-schnellbausteine/issues) erstellen.
 - **Baustein wird abgelehnt:** Diese Variante verwendet keine gespeicherten
-  Bausteine mit Bildern, Tabellen, Freihand oder anderen eingebetteten Objekten.
+  Bausteine mit Freihand, eingebetteten Dateien oder unbekannten Objekten.
   Ihre Dateien bleiben erhalten und können in der Verwaltung gelöscht werden.
 - **Defekter Katalog:** `catalog.json` wird nicht still verworfen. Die
   Fehlermeldung und `addin.log` nennen den betroffenen Pfad; die einzelnen
@@ -185,9 +184,9 @@ Dispatch-Bindung.
 ```powershell
 .\test.ps1 -Configuration Release -Platform x86
 .\test.ps1 -Configuration Release -Platform x64
-.\installer\Build-Setup.ps1 -Version 0.2.5-beta.1
+.\installer\Build-Setup.ps1 -Version 1.0.0
 .\tests\Test-OneNoteStartup.ps1 `
-    -SetupPath .\artifacts\setup\OneNote-Schnellbausteine-Setup-Beta-0.2.5.exe
+    -SetupPath .\artifacts\setup\OneNote-Schnellbausteine-Setup-1.0.exe
 ```
 
 Die Build-Ausgaben liegen unter `artifacts\<Plattform>\<Konfiguration>`, Setup

@@ -249,6 +249,8 @@ namespace Schnellbausteine.Tests
                 UnrelatedInkOnPageBlocksInsertWithoutMutation();
                 InkSnippetBlocksInsertWithoutMutation();
                 NonTextSnippetBlocksInsertWithoutMutation();
+                SupportedRichSnippetsReachScopedUpdate();
+                CaptureStoreAndInsertSupportedContent();
                 DirectInkUpdateIsBlockedBeforeCom();
                 TextOnlyInsertStillUpdatesThePage();
                 ScopedInsertOmitsUnrelatedInkAndPageObjects();
@@ -259,7 +261,7 @@ namespace Schnellbausteine.Tests
                 FailedScopedUpdateLeavesSourceUnchanged();
                 ExpirationSurfaceIsRemoved();
                 FeatureActionsRemainAvailableWithoutClock();
-                Console.WriteLine("33/33 OneNote-Client-Harness-Tests erfolgreich.");
+                Console.WriteLine("35/35 OneNote-Client-Harness-Tests erfolgreich.");
                 return 0;
             }
             catch (Exception exception)
@@ -746,7 +748,7 @@ namespace Schnellbausteine.Tests
         private static void NonTextSnippetBlocksInsertWithoutMutation()
         {
             XNamespace one = OneNoteXml.One;
-            foreach (string name in new[] { "Image", "Table", "InsertedFile", "UnknownFutureObject" })
+            foreach (string name in new[] { "InsertedFile", "UnknownFutureObject" })
             {
                 var calls = new List<string>();
                 var application = new FakeApplication(calls);
@@ -765,6 +767,94 @@ namespace Schnellbausteine.Tests
                 Equal(original, page.ToString());
                 Equal(0, calls.Count);
                 Equal(null, application.UpdatedXml);
+            }
+        }
+
+        private static void SupportedRichSnippetsReachScopedUpdate()
+        {
+            XNamespace one = OneNoteXml.One;
+            var examples = new[] {
+                new XElement(one + "Image", new XAttribute("format", "png"),
+                    new XElement(one + "Size", new XAttribute("width", "20"),
+                        new XAttribute("height", "20")), new XElement(one + "Data", "AQID")),
+                new XElement(one + "Table",
+                    new XElement(one + "Columns", new XElement(one + "Column",
+                        new XAttribute("index", "0"), new XAttribute("width", "100"))),
+                    new XElement(one + "Row", new XElement(one + "Cell",
+                        new XElement(one + "OEChildren", new XElement(one + "OE",
+                            new XElement(one + "T", "cell"))))))
+            };
+            foreach (XElement example in examples)
+            {
+                var calls = new List<string>();
+                var application = new FakeApplication(calls);
+                XDocument fragment = Fragment();
+                fragment.Descendants(one + "OE").Single().ReplaceNodes(example);
+                using (var client = CreateClient(application, new FakeWindowActivator(calls)))
+                    InsertSnippetOperation.Execute(
+                        client, Page(), new Snippet { Id = "rich" }, delegate { return fragment; });
+                Equal("update,activate:123", string.Join(",", calls));
+                Equal(1, XDocument.Parse(application.UpdatedXml).Descendants(example.Name).Count());
+            }
+        }
+
+        private static void CaptureStoreAndInsertSupportedContent()
+        {
+            XNamespace one = OneNoteXml.One;
+            var cases = new[] {
+                new XElement(one + "T", new XAttribute("selected", "all"), "text"),
+                new XElement(one + "Image", new XAttribute("selected", "all"),
+                    new XAttribute("format", "png"), new XAttribute("callbackID", "image-1")),
+                new XElement(one + "OE", new XAttribute("selected", "all"),
+                    new XElement(one + "List", new XElement(one + "Bullet")),
+                    new XElement(one + "T", "list item")),
+                new XElement(one + "OE", new XAttribute("selected", "all"),
+                    new XElement(one + "List", new XElement(one + "Number",
+                        new XAttribute("format", "1."))),
+                    new XElement(one + "T", "numbered item")),
+                new XElement(one + "Table", new XAttribute("selected", "all"),
+                    new XElement(one + "Columns", new XElement(one + "Column",
+                        new XAttribute("index", "0"), new XAttribute("width", "100"))),
+                    new XElement(one + "Row", new XElement(one + "Cell",
+                        new XElement(one + "OEChildren", new XElement(one + "OE",
+                            new XElement(one + "T", "cell"))))))
+            };
+            foreach (XElement selected in cases)
+            {
+                XElement paragraph = selected.Name == one + "OE"
+                    ? selected : new XElement(one + "OE", selected);
+                var source = new XDocument(new XElement(one + "Page",
+                    new XElement(one + "Outline", new XElement(one + "OEChildren",
+                        paragraph))));
+                OneNoteXml.ValidateSupportedSelection(source);
+                int binaryReads = 0;
+                XDocument fragment = OneNoteXml.ExtractSelection(source, delegate(string callback)
+                {
+                    Equal("image-1", callback);
+                    binaryReads++;
+                    return "AQID";
+                });
+                OneNoteXml.ValidateSupportedFragment(fragment);
+                Equal(selected.Name == one + "Image" ? 1 : 0, binaryReads);
+                WithTemporaryRepository(delegate(SnippetRepository repository)
+                {
+                    Snippet saved = repository.Save("Roundtrip", fragment, false);
+                    var calls = new List<string>();
+                    var application = new FakeApplication(calls);
+                    using (var client = CreateClient(application, new FakeWindowActivator(calls)))
+                        InsertSnippetOperation.Execute(client, Page(), saved, repository.LoadFragment);
+                    Equal("update,activate:123", string.Join(",", calls));
+                    XDocument updated = XDocument.Parse(application.UpdatedXml);
+                    Equal(true, updated.Descendants(selected.Name).Any());
+                    if (selected.Name == one + "Image")
+                        Equal("AQID", updated.Descendants(one + "Image").Single()
+                            .Element(one + "Data").Value);
+                    if (selected.Name == one + "Table")
+                        Equal("cell", updated.Descendants(one + "Table").Single()
+                            .Descendants(one + "T").Single().Value);
+                    if (selected.Name == one + "OE")
+                        Equal(1, updated.Descendants(one + "List").Count());
+                });
             }
         }
 

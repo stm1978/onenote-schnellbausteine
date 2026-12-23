@@ -26,7 +26,7 @@ namespace Schnellbausteine.AddIn
             XDocument fragment = loadFragment(snippet.Id);
             Log.Trace("repository.load", "after");
             OneNoteClient.ValidateInkFreeUpdate(fragment);
-            OneNoteXml.ValidateTextOnlyFragment(fragment);
+            OneNoteXml.ValidateSupportedFragment(fragment);
             Log.Diagnostic("performance.insert.fragment-load", "elapsedMs=" + stopwatch.ElapsedMilliseconds);
             stopwatch.Restart();
             Log.Trace("onenote.xml.insert", "before");

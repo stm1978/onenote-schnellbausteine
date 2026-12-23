@@ -29,8 +29,8 @@ namespace Schnellbausteine.Tests
             SelectedInkIsRejectedBeforeCapture,
             FullySelectedInkAncestorIsRejected,
             UnselectedInkDoesNotBlockTextCapture,
-            NonTextSelectionsAreRejected,
-            TextOnlyFragmentRejectsOtherContent,
+            SupportedRichSelectionsAreAllowed,
+            SupportedFragmentRejectsOtherContent,
             InlineInkDataIsCapturedLosslessly,
             InkCallbackIsMaterializedAndMetadataRemoved,
             SelectionOnlyCaptureLoadsOnlySelectedBinaryObjects,
@@ -125,7 +125,7 @@ namespace Schnellbausteine.Tests
                 XDocument page = Page("<one:Outline><one:OEChildren><one:OE>" +
                     "<one:T selected=\"all\">Text</one:T>" + marker +
                     "</one:OE></one:OEChildren></one:Outline>");
-                Throws<InvalidOperationException>(() => OneNoteXml.ValidateTextOnlySelection(page));
+                Throws<InvalidOperationException>(() => OneNoteXml.ValidateSupportedSelection(page));
             }
         }
 
@@ -133,7 +133,7 @@ namespace Schnellbausteine.Tests
         {
             XDocument page = Page("<one:Outline><one:OEChildren><one:OE selected=\"all\">" +
                 "<one:T>Text</one:T><one:InkDrawing/></one:OE></one:OEChildren></one:Outline>");
-            Throws<InvalidOperationException>(() => OneNoteXml.ValidateTextOnlySelection(page));
+            Throws<InvalidOperationException>(() => OneNoteXml.ValidateSupportedSelection(page));
         }
 
         private static void UnselectedInkDoesNotBlockTextCapture()
@@ -141,41 +141,51 @@ namespace Schnellbausteine.Tests
             XDocument page = Page("<one:Outline><one:OEChildren><one:OE selected=\"partial\">" +
                 "<one:T selected=\"all\">Text</one:T><one:InkDrawing/>" +
                 "</one:OE></one:OEChildren></one:Outline>");
-            OneNoteXml.ValidateTextOnlySelection(page);
+            OneNoteXml.ValidateSupportedSelection(page);
             XDocument fragment = OneNoteXml.ExtractSelection(page, null);
             Equal(false, fragment.Descendants(OneNoteXml.One + "InkDrawing").Any());
             Equal("Text", fragment.Descendants(OneNoteXml.One + "T").Single().Value);
         }
 
-        private static void NonTextSelectionsAreRejected()
+        private static void SupportedRichSelectionsAreAllowed()
         {
-            foreach (string element in new[] { "Image", "Table", "InsertedFile" })
+            foreach (string element in new[] { "Image", "Table" })
             {
                 XDocument page = Page("<one:Outline><one:OEChildren><one:OE>" +
                     "<one:" + element + " selected=\"all\"/>" +
                     "</one:OE></one:OEChildren></one:Outline>");
-                Throws<InvalidOperationException>(() => OneNoteXml.ValidateTextOnlySelection(page));
+                OneNoteXml.ValidateSupportedSelection(page);
             }
             XDocument tableText = Page("<one:Outline><one:OEChildren><one:OE><one:Table>" +
                 "<one:Row><one:Cell><one:OEChildren><one:OE><one:T selected=\"all\">Text</one:T>" +
                 "</one:OE></one:OEChildren></one:Cell></one:Row></one:Table></one:OE>" +
                 "</one:OEChildren></one:Outline>");
-            Throws<InvalidOperationException>(() => OneNoteXml.ValidateTextOnlySelection(tableText));
+            OneNoteXml.ValidateSupportedSelection(tableText);
+            XDocument file = Page("<one:Outline><one:OEChildren><one:OE>" +
+                "<one:InsertedFile selected=\"all\"/></one:OE></one:OEChildren></one:Outline>");
+            Throws<InvalidOperationException>(() => OneNoteXml.ValidateSupportedSelection(file));
         }
 
-        private static void TextOnlyFragmentRejectsOtherContent()
+        private static void SupportedFragmentRejectsOtherContent()
         {
-            OneNoteXml.ValidateTextOnlyFragment(Fragment(
+            OneNoteXml.ValidateSupportedFragment(Fragment(
                 "<one:OE><one:List><one:Bullet/></one:List><one:T>Text</one:T></one:OE>"));
+            OneNoteXml.ValidateSupportedFragment(Fragment(
+                "<one:OE><one:Image><one:Size width=\"10\" height=\"10\"/>" +
+                "<one:Data>AQID</one:Data><one:OCRData><one:OCRText>text</one:OCRText>" +
+                "<one:OCRToken/></one:OCRData></one:Image></one:OE>"));
+            OneNoteXml.ValidateSupportedFragment(Fragment(
+                "<one:OE><one:Table><one:Columns><one:Column/></one:Columns>" +
+                "<one:Row><one:Cell><one:OEChildren><one:OE><one:T>Text</one:T>" +
+                "</one:OE></one:OEChildren></one:Cell></one:Row></one:Table></one:OE>"));
             foreach (string content in new[] {
-                "<one:Image/>", "<one:Table/>", "<one:InkDrawing/>",
-                "<one:InsertedFile/>", "<one:UnknownFutureObject/>" })
+                "<one:InkDrawing/>", "<one:InsertedFile/>", "<one:UnknownFutureObject/>" })
             {
                 XDocument fragment = Fragment("<one:OE><one:T>Text</one:T>" + content + "</one:OE>");
-                Throws<InvalidOperationException>(() => OneNoteXml.ValidateTextOnlyFragment(fragment));
+                Throws<InvalidOperationException>(() => OneNoteXml.ValidateSupportedFragment(fragment));
             }
             Throws<InvalidOperationException>(() =>
-                OneNoteXml.ValidateTextOnlyFragment(Fragment("<one:OE/>")));
+                OneNoteXml.ValidateSupportedFragment(Fragment("<one:OE/>")));
         }
 
         private static void RepositoryCrudAndSorting()
@@ -249,6 +259,8 @@ namespace Schnellbausteine.Tests
                 "<one:Outline><one:OEChildren><one:OE objectID=\"old\"><one:Tag index=\"2\"/>" +
                 "<one:Image callbackID=\"image1\" selected=\"all\"/></one:OE></one:OEChildren></one:Outline>");
             XDocument snippet = OneNoteXml.ExtractSelection(page, callback => callback == "image1" ? "BASE64" : null);
+            OneNoteXml.ValidateSupportedSelection(page);
+            OneNoteXml.ValidateSupportedFragment(snippet);
             Equal("BASE64", snippet.Descendants(OneNoteXml.One + "Data").Single().Value);
             Equal("2", (string)snippet.Descendants(OneNoteXml.One + "TagDef").Single().Attribute("index"));
             Assert(!snippet.Root.DescendantsAndSelf().Attributes("objectID").Any(), "objectID wurde nicht entfernt.");
@@ -304,6 +316,8 @@ namespace Schnellbausteine.Tests
                 "</one:Table></one:OE></one:OEChildren></one:Outline>");
 
             XDocument snippet = OneNoteXml.ExtractSelection(page, null);
+            OneNoteXml.ValidateSupportedSelection(page);
+            OneNoteXml.ValidateSupportedFragment(snippet);
 
             XElement table = snippet.Descendants(OneNoteXml.One + "Table").Single();
             Equal("grid", (string)table.Attribute("style"));

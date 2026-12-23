@@ -101,30 +101,31 @@ namespace Schnellbausteine.Core
             return selected[0].Value.Length > 0 && !ContainsSpecialMarkup(selected[0]);
         }
 
-        public static void ValidateTextOnlySelection(XDocument page)
+        public static void ValidateSupportedSelection(XDocument page)
         {
             if (page == null) throw new ArgumentNullException("page");
             if (page.Descendants().Where(element =>
                 element.Name == One + "InkDrawing" ||
-                element.Name == One + "Image" ||
-                element.Name == One + "Table" ||
                 element.Name == One + "InsertedFile").Any(element =>
                 IsSelected(element) ||
                 element.Descendants().Any(IsSelected) ||
                 element.Ancestors().Any(IsFullySelected)))
             {
                 throw new InvalidOperationException(
-                    "In dieser Version können nur Textbausteine gespeichert werden. " +
-                    "Freihandzeichnungen, Bilder, Tabellen und Dateien sind nicht verfügbar.");
+                    "Freihandzeichnungen und eingebettete Dateien können derzeit nicht " +
+                    "als Schnellbaustein gespeichert werden.");
             }
         }
 
-        public static void ValidateTextOnlyFragment(XDocument fragment)
+        public static void ValidateSupportedFragment(XDocument fragment)
         {
             if (fragment == null) throw new ArgumentNullException("fragment");
             XElement content = fragment.Root == null
                 ? null : fragment.Root.Element(Snippet + "Content");
-            if (content == null || !content.Descendants(One + "T").Any() ||
+            if (content == null || !content.Descendants().Any(element =>
+                    element.Name == One + "T" ||
+                    element.Name == One + "Image" ||
+                    element.Name == One + "Table") ||
                 content.Descendants().Any(element =>
                     element.Name != One + "OE" &&
                     element.Name != One + "OEChildren" &&
@@ -132,11 +133,23 @@ namespace Schnellbausteine.Core
                     element.Name != One + "List" &&
                     element.Name != One + "Bullet" &&
                     element.Name != One + "Number" &&
-                    element.Name != One + "Tag"))
+                    element.Name != One + "Tag" &&
+                    element.Name != One + "Image" &&
+                    element.Name != One + "Size" &&
+                    element.Name != One + "Position" &&
+                    element.Name != One + "Data" &&
+                    element.Name != One + "OCRData" &&
+                    element.Name != One + "OCRText" &&
+                    element.Name != One + "OCRToken" &&
+                    element.Name != One + "Table" &&
+                    element.Name != One + "Columns" &&
+                    element.Name != One + "Column" &&
+                    element.Name != One + "Row" &&
+                    element.Name != One + "Cell"))
             {
                 throw new InvalidOperationException(
-                    "In dieser Version können nur Textbausteine ohne Freihandzeichnungen, " +
-                    "Bilder, Tabellen oder andere eingebettete Objekte verwendet werden.");
+                    "Der Schnellbaustein enthält Freihandzeichnungen, Dateien oder " +
+                    "andere nicht unterstützte Inhalte.");
             }
         }
 
