@@ -34,6 +34,8 @@ namespace Schnellbausteine.Tests
             InlineInkDataIsCapturedLosslessly,
             InkCallbackIsMaterializedAndMetadataRemoved,
             SelectionOnlyCaptureLoadsOnlySelectedBinaryObjects,
+            ImageCallbackElementIsMaterializedInPlace,
+            ImageCallbackConflictsAreRejected,
             InkPayloadAndRelativePositionsRoundTrip,
             PartiallyPositionedInkGroupIsRejected,
             RelativeInkRequiresTargetPosition,
@@ -530,6 +532,46 @@ namespace Schnellbausteine.Tests
             Equal(original, page.ToString());
             Throws<InvalidOperationException>(() =>
                 OneNoteXml.ExtractSelection(page, reference => string.Empty));
+        }
+
+        private static void ImageCallbackElementIsMaterializedInPlace()
+        {
+            foreach (bool withText in new[] { false, true })
+            {
+                string text = withText
+                    ? "<one:OE selected=\"all\"><one:T><![CDATA[Text]]></one:T></one:OE>"
+                    : "";
+                XDocument page = Page("<one:Outline><one:OEChildren>" + text +
+                    "<one:OE selected=\"all\"><one:Image><one:Size width=\"10\" height=\"20\"/>" +
+                    "<one:CallbackID callbackID=\"image-ref\"/><one:OCRData><one:OCRText>ocr</one:OCRText>" +
+                    "<one:OCRToken startPos=\"0\"/></one:OCRData></one:Image></one:OE>" +
+                    "</one:OEChildren></one:Outline>");
+                string original = page.ToString();
+                var calls = new List<string>();
+                XDocument fragment = OneNoteXml.ExtractSelection(page, reference =>
+                {
+                    calls.Add(reference);
+                    return "AQID";
+                });
+                OneNoteXml.ValidateSupportedFragment(fragment);
+                XElement image = fragment.Descendants(OneNoteXml.One + "Image").Single();
+                Equal("image-ref", string.Join(",", calls));
+                Equal("Size,Data,OCRData", string.Join(",", image.Elements().Select(e => e.Name.LocalName)));
+                Equal("AQID", image.Element(OneNoteXml.One + "Data").Value);
+                Equal(withText, fragment.Descendants(OneNoteXml.One + "T").Any());
+                Equal(original, page.ToString());
+            }
+        }
+
+        private static void ImageCallbackConflictsAreRejected()
+        {
+            XDocument page = Page("<one:Outline><one:OEChildren><one:OE selected=\"all\">" +
+                "<one:Image callbackID=\"first\"><one:CallbackID callbackID=\"second\"/>" +
+                "</one:Image></one:OE></one:OEChildren></one:Outline>");
+            Throws<InvalidOperationException>(delegate
+            {
+                OneNoteXml.ExtractSelection(page, reference => "AQID");
+            });
         }
 
         private static void InkPayloadAndRelativePositionsRoundTrip()

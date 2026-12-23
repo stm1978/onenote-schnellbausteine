@@ -1696,16 +1696,30 @@ namespace Schnellbausteine.Core
             Func<string, string> binaryResolver,
             string description)
         {
+            List<XElement> callbacks = element.Elements(One + "CallbackID").ToList();
+            if (callbacks.Count > 1)
+            {
+                throw new InvalidOperationException(description + " besitzt mehrere Binärdatenreferenzen.");
+            }
+            XElement callbackElement = callbacks.SingleOrDefault();
             XElement dataElement = element.Element(One + "Data");
             if (dataElement != null && !string.IsNullOrWhiteSpace(dataElement.Value))
             {
                 XAttribute existingCallback = element.Attribute("callbackID");
                 if (existingCallback != null) existingCallback.Remove();
+                if (callbackElement != null) callbackElement.Remove();
                 return;
             }
-            if (dataElement != null) dataElement.Remove();
 
             string callback = (string)element.Attribute("callbackID");
+            string childCallback = callbackElement == null
+                ? null : (string)callbackElement.Attribute("callbackID");
+            if (!string.IsNullOrWhiteSpace(callback) && !string.IsNullOrWhiteSpace(childCallback) &&
+                callback != childCallback)
+            {
+                throw new InvalidOperationException(description + " besitzt widersprüchliche Binärdatenreferenzen.");
+            }
+            if (string.IsNullOrWhiteSpace(callback)) callback = childCallback;
             if (string.IsNullOrWhiteSpace(callback) && element.Name == One + "InkDrawing")
             {
                 callback = (string)element.Attribute("objectID");
@@ -1726,7 +1740,23 @@ namespace Schnellbausteine.Core
                 throw new InvalidOperationException(
                     "OneNote lieferte keine Binärdaten für " + description + " " + callback + ".");
             }
-            element.Add(new XElement(One + "Data", data));
+            var resolvedData = new XElement(One + "Data", data);
+            if (callbackElement != null)
+            {
+                callbackElement.ReplaceWith(resolvedData);
+                if (dataElement != null) dataElement.Remove();
+            }
+            else if (dataElement != null)
+            {
+                dataElement.ReplaceWith(resolvedData);
+            }
+            else
+            {
+                XElement trailingImageData = element.Elements().FirstOrDefault(child =>
+                    child.Name == One + "OCRData" || child.Name == One + "Preview");
+                if (trailingImageData != null) trailingImageData.AddBeforeSelf(resolvedData);
+                else element.Add(resolvedData);
+            }
             XAttribute callbackAttribute = element.Attribute("callbackID");
             if (callbackAttribute != null) callbackAttribute.Remove();
         }
