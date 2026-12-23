@@ -224,8 +224,12 @@ namespace Schnellbausteine.Tests
 
         private static int Main()
         {
+            string previousLog = Environment.GetEnvironmentVariable("SCHNELLBAUSTEINE_LOG_PATH");
+            string diagnosticLog = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N") + ".log");
+            Environment.SetEnvironmentVariable("SCHNELLBAUSTEINE_LOG_PATH", diagnosticLog);
             try
             {
+                InvalidXmlDiagnosticIsContentFree(diagnosticLog);
                 InsertNeverNavigatesAndActivationFollowsUpdate();
                 ActivationFailureDoesNotFailSuccessfulUpdate();
                 UpdateFailureDoesNotAttemptActivation();
@@ -262,13 +266,62 @@ namespace Schnellbausteine.Tests
                 FailedScopedUpdateLeavesSourceUnchanged();
                 ExpirationSurfaceIsRemoved();
                 FeatureActionsRemainAvailableWithoutClock();
-                Console.WriteLine("36/36 OneNote-Client-Harness-Tests erfolgreich.");
+                Console.WriteLine("37/37 OneNote-Client-Harness-Tests erfolgreich.");
                 return 0;
             }
             catch (Exception exception)
             {
                 Console.Error.WriteLine(exception);
                 return 1;
+            }
+            finally
+            {
+                Log.Flush(TimeSpan.FromSeconds(5));
+                Environment.SetEnvironmentVariable("SCHNELLBAUSTEINE_LOG_PATH", previousLog);
+                if (File.Exists(diagnosticLog)) File.Delete(diagnosticLog);
+            }
+        }
+
+        private static void InvalidXmlDiagnosticIsContentFree(string diagnosticLog)
+        {
+            XNamespace one = OneNoteXml.One;
+            XDocument page = Page();
+            XElement paragraph = page.Descendants(one + "OE").Single();
+            paragraph.AddFirst(new XElement(one + "List",
+                new XElement(one + "Bullet", new XAttribute("bullet", "2"))));
+            paragraph.Add(new XElement(one + "PrivateCustomerName",
+                new XAttribute("secretAttribute", "sensitiveAttributeValue"), "sensitiveText"));
+            page.Root.SetAttributeValue("ID", "sensitivePageId");
+            page.Root.Element(one + "Outline").SetAttributeValue("objectID", "sensitiveObjectId");
+            XDocument fragment = Fragment();
+            XElement text = fragment.Descendants(one + "T").Single();
+            text.Value = "sensitiveSnippetText";
+            text.SetAttributeValue("quickStyleIndex", "9001");
+            var calls = new List<string>();
+            var application = new FakeApplication(calls)
+            {
+                UpdateException = new COMException("invalid XML", unchecked((int)0x80042001))
+            };
+            using (var client = CreateClient(application, new FakeWindowActivator(calls)))
+            {
+                Throws<COMException>(delegate
+                {
+                    InsertSnippetOperation.Execute(
+                        client, page, new Snippet { Id = "sensitiveSnippetId" }, delegate { return fragment; });
+                });
+            }
+            Equal("update", string.Join(",", calls));
+            Equal(true, Log.Flush(TimeSpan.FromSeconds(5)));
+            string log = File.ReadAllText(diagnosticLog);
+            Equal(true, log.Contains("operation=onenote.insert.invalid-xml"));
+            Equal(true, log.Contains("missingStyleDefinitions=1"));
+            Equal(true, log.Contains("List"));
+            Equal(true, log.Contains("Other"));
+            foreach (string secret in new[] { "PrivateCustomerName", "secretAttribute",
+                "sensitiveAttributeValue", "sensitiveText", "sensitivePageId", "sensitiveObjectId",
+                "sensitiveSnippetText", "sensitiveSnippetId", "9001" })
+            {
+                Equal(false, log.Contains(secret));
             }
         }
 

@@ -1,6 +1,8 @@
 using System;
+using System.Collections.Generic;
 using System.Diagnostics;
 using System.Linq;
+using System.Runtime.InteropServices;
 using System.Xml.Linq;
 using Schnellbausteine.Core;
 
@@ -37,7 +39,80 @@ namespace Schnellbausteine.AddIn
             Log.Diagnostic("onenote.insert.anchor", insertion.ToDiagnosticString());
             Log.Trace("onenote.xml.insert", "after");
             Log.Diagnostic("performance.insert.xml-transform", "elapsedMs=" + stopwatch.ElapsedMilliseconds);
-            oneNote.UpdateCurrentPageAndActivateWindow(update);
+            try
+            {
+                oneNote.UpdateCurrentPageAndActivateWindow(update);
+            }
+            catch (COMException exception)
+            {
+                if (exception.ErrorCode == unchecked((int)0x80042001))
+                {
+                    Log.Diagnostic("onenote.insert.invalid-xml",
+                        DescribeUpdateStructure(anchoredPage, update));
+                }
+                throw;
+            }
+        }
+
+        internal static string DescribeUpdateStructure(XDocument original, XDocument update)
+        {
+            XElement root = update.Root;
+            XElement originalRoot = original.Root;
+            XElement[] elements = root.DescendantsAndSelf().ToArray();
+            XElement[] paragraphs = elements.Where(element => element.Name == OneNoteXml.One + "OE").ToArray();
+            string[] names = { "TagDef", "QuickStyleDef", "Outline", "OE", "OEChildren", "List",
+                "Bullet", "Number", "Tag", "T", "Image", "Table", "Row", "Cell" };
+            string counts = string.Join(",", names.Select(name =>
+                name + ":" + elements.Count(element => element.Name == OneNoteXml.One + name)));
+            string shapes = string.Join(";", paragraphs
+                .Select(DescribeParagraph)
+                .GroupBy(shape => shape)
+                .OrderByDescending(group => group.Count())
+                .ThenBy(group => group.Key, StringComparer.Ordinal)
+                .Take(12)
+                .Select(group => group.Key + ":" + group.Count()));
+            int distinctShapes = paragraphs.Select(DescribeParagraph).Distinct().Count();
+            int duplicateIds = elements.Select(element => (string)element.Attribute("objectID"))
+                .Where(id => !string.IsNullOrWhiteSpace(id))
+                .GroupBy(id => id, StringComparer.Ordinal).Count(group => group.Count() > 1);
+            int missingStyles = MissingReferences(elements, originalRoot, root, "quickStyleIndex", "QuickStyleDef", null);
+            int missingTags = MissingReferences(elements, originalRoot, root, "index", "TagDef", OneNoteXml.One + "Tag");
+            return "counts=" + counts +
+                " duplicateObjectIds=" + duplicateIds +
+                " missingStyleDefinitions=" + missingStyles +
+                " missingTagDefinitions=" + missingTags +
+                " paragraphShapes=" + (shapes.Length == 0 ? "none" : shapes) +
+                " additionalShapes=" + Math.Max(0, distinctShapes - 12);
+        }
+
+        private static int MissingReferences(
+            IEnumerable<XElement> elements, XElement original, XElement update,
+            string referenceName, string definitionName, XName referenceElementName)
+        {
+            var available = new HashSet<string>(
+                original.Elements(OneNoteXml.One + definitionName)
+                    .Concat(update.Elements(OneNoteXml.One + definitionName))
+                    .Select(element => (string)element.Attribute("index"))
+                    .Where(value => !string.IsNullOrEmpty(value)),
+                StringComparer.Ordinal);
+            return elements.Where(element => referenceElementName == null || element.Name == referenceElementName)
+                .Select(element => (string)element.Attribute(referenceName))
+                .Where(value => !string.IsNullOrEmpty(value) && !available.Contains(value))
+                .Distinct(StringComparer.Ordinal).Count();
+        }
+
+        private static string DescribeParagraph(XElement paragraph)
+        {
+            string[] allowedChildren = { "List", "Tag", "T", "Image", "Table", "OEChildren",
+                "Meta", "MediaIndex", "OutlookTask", "LinkedNote" };
+            string[] allowedAttributes = { "objectID", "quickStyleIndex", "style", "selected",
+                "alignment", "authorResolutionID", "lastModifiedByResolutionID", "creationTime" };
+            string children = string.Join(",", paragraph.Elements().Take(12).Select(child =>
+                child.Name.Namespace == OneNoteXml.One && allowedChildren.Contains(child.Name.LocalName)
+                    ? child.Name.LocalName : "Other"));
+            if (paragraph.Elements().Skip(12).Any()) children += ",more";
+            string attributes = string.Join(",", allowedAttributes.Where(name => paragraph.Attribute(name) != null));
+            return "[" + children + "]{" + attributes + "}";
         }
 
         private static XElement GetTargetOutline(XDocument page)

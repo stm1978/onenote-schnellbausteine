@@ -539,13 +539,14 @@ namespace Schnellbausteine.Tests
             foreach (bool withText in new[] { false, true })
             {
                 string text = withText
-                    ? "<one:OE selected=\"all\"><one:T><![CDATA[Text]]></one:T></one:OE>"
+                    ? "<one:OE selected=\"partial\"><one:T selected=\"all\"><![CDATA[Text]]></one:T></one:OE>"
                     : "";
-                XDocument page = Page("<one:Outline><one:OEChildren>" + text +
-                    "<one:OE selected=\"all\"><one:Image><one:Size width=\"10\" height=\"20\"/>" +
+                XDocument page = Page("<one:Outline selected=\"partial\"><one:OEChildren selected=\"partial\">" + text +
+                    "<one:OE selected=\"partial\"><one:Image selected=\"all\"><one:Size width=\"10\" height=\"20\"/>" +
                     "<one:CallbackID callbackID=\"image-ref\"/><one:OCRData><one:OCRText>ocr</one:OCRText>" +
                     "<one:OCRToken startPos=\"0\"/></one:OCRData></one:Image></one:OE>" +
                     "</one:OEChildren></one:Outline>");
+                page.Root.SetAttributeValue("selected", "partial");
                 string original = page.ToString();
                 var calls = new List<string>();
                 XDocument fragment = OneNoteXml.ExtractSelection(page, reference =>

@@ -167,6 +167,11 @@ oder gelöscht werden, werden aber nicht eingefügt.
 - **Baustein wird abgelehnt:** Diese Variante verwendet keine gespeicherten
   Bausteine mit Freihand, eingebetteten Dateien oder unbekannten Objekten.
   Ihre Dateien bleiben erhalten und können in der Verwaltung gelöscht werden.
+- **OneNote meldet beim Einfügen `0x80042001`:** Im Log steht unter
+  `onenote.insert.invalid-xml` eine begrenzte Strukturauswertung des
+  versuchten Updates. Sie enthält keine Notiztexte, Bilddaten, Objekt-IDs
+  oder Attributwerte. Das übrige Log kann andere Diagnosedaten wie Dateipfade
+  und Fehlermeldungen enthalten und sollte vor einer Weitergabe geprüft werden.
 - **Defekter Katalog:** `catalog.json` wird nicht still verworfen. Die
   Fehlermeldung und `addin.log` nennen den betroffenen Pfad; die einzelnen
   Fragmentdateien bleiben erhalten.
