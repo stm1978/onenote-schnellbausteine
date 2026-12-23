@@ -1219,6 +1219,13 @@ namespace Schnellbausteine.Core
             }
 
             bool keepPrefix = HasParagraphContent(paragraph);
+            if (!keepPrefix && !HasParagraphContent(suffix) &&
+                paragraph.Elements(One + "Tag").Any() &&
+                markers.All(marker => marker.Name == One + "T" && marker.Value.Length == 0))
+            {
+                paragraph.Add(new XElement(One + "T", new XCData(string.Empty)));
+                keepPrefix = true;
+            }
             if (keepPrefix)
             {
                 paragraph.AddAfterSelf(incoming.Cast<object>().ToArray());

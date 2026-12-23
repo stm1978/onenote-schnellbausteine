@@ -261,12 +261,14 @@ namespace Schnellbausteine.Tests
                 ScopedInsertOmitsUnrelatedInkAndPageObjects();
                 ScopedInsertRejectsChangesOutsideTarget();
                 ScopedInsertIncludesOnlyNewDefinitions();
+                ScopedInsertIncludesReferencedExistingTagDefinitions();
+                ScopedInsertRejectsAmbiguousTagDefinitions();
                 UnidentifiedTargetNeverUpdates();
                 ScopedBlockInsertRetainsCompleteTargetContent();
                 FailedScopedUpdateLeavesSourceUnchanged();
                 ExpirationSurfaceIsRemoved();
                 FeatureActionsRemainAvailableWithoutClock();
-                Console.WriteLine("37/37 OneNote-Client-Harness-Tests erfolgreich.");
+                Console.WriteLine("39/39 OneNote-Client-Harness-Tests erfolgreich.");
                 return 0;
             }
             catch (Exception exception)
@@ -1075,6 +1077,81 @@ namespace Schnellbausteine.Tests
                 InsertSnippetOperation.CreateScopedUpdate(
                     page, modified, page.Root.Element(one + "Outline"));
             });
+        }
+
+        private static void ScopedInsertIncludesReferencedExistingTagDefinitions()
+        {
+            XNamespace one = OneNoteXml.One;
+            foreach (string scenario in new[] {
+                "other-paragraph", "tagged-paragraph", "block", "tagged-paragraph-block" })
+            {
+                XDocument page = Page();
+                XElement paragraph = page.Descendants(one + "OE").Single();
+                var existingTag = new XElement(one + "Tag",
+                    new XAttribute("index", "3"), new XAttribute("completed", "true"),
+                    new XAttribute("creationDate", "2026-01-01T00:00:00Z"));
+                if (scenario == "tagged-paragraph" || scenario == "tagged-paragraph-block")
+                    paragraph.AddFirst(existingTag);
+                else paragraph.AddBeforeSelf(new XElement(one + "OE", existingTag,
+                    new XElement(one + "T", new XCData("existing"))));
+                var definition = new XElement(one + "TagDef",
+                    new XAttribute("index", "3"), new XAttribute("name", "Task"),
+                    new XAttribute("type", "1"), new XAttribute("symbol", "3"));
+                page.Root.AddFirst(definition, new XElement(one + "TagDef",
+                    new XAttribute("index", "4"), new XAttribute("name", "Unrelated"),
+                    new XAttribute("type", "0"), new XAttribute("symbol", "1")));
+                string original = page.ToString();
+                var calls = new List<string>();
+                var application = new FakeApplication(calls);
+                XDocument fragment = Fragment();
+                if (scenario == "block" || scenario == "tagged-paragraph-block")
+                    fragment.Root.Element(OneNoteXml.Snippet + "Content").Add(
+                        new XElement(one + "OE", new XElement(one + "T", new XCData("second"))));
+                using (var client = CreateClient(application, new FakeWindowActivator(calls)))
+                    InsertSnippetOperation.Execute(
+                        client, page, new Snippet { Id = "text" }, delegate { return fragment; });
+
+                Equal(original, page.ToString());
+                Equal("update,activate:123", string.Join(",", calls));
+                XDocument update = XDocument.Parse(application.UpdatedXml);
+                Equal(1, update.Root.Elements(one + "TagDef").Count());
+                Equal(true, XNode.DeepEquals(definition, update.Root.Element(one + "TagDef")));
+                Equal(true, XNode.DeepEquals(existingTag, update.Descendants(one + "Tag").Single()));
+                Equal("target-outline", (string)update.Root.Element(one + "Outline").Attribute("objectID"));
+                OneNoteXml.ValidatePostInsertCaret(update);
+            }
+        }
+
+        private static void ScopedInsertRejectsAmbiguousTagDefinitions()
+        {
+            XNamespace one = OneNoteXml.One;
+            foreach (string problem in new[] { "missing-index", "missing-definition", "duplicate-definition" })
+            {
+                XDocument page = Page();
+                var tag = new XElement(one + "Tag");
+                if (problem != "missing-index") tag.SetAttributeValue("index", "3");
+                page.Descendants(one + "OE").Single().AddFirst(tag);
+                if (problem == "duplicate-definition")
+                {
+                    page.Root.AddFirst(
+                        new XElement(one + "TagDef", new XAttribute("index", "3")),
+                        new XElement(one + "TagDef", new XAttribute("index", "3")));
+                }
+                string original = page.ToString();
+                var calls = new List<string>();
+                var application = new FakeApplication(calls);
+                using (var client = CreateClient(application, new FakeWindowActivator(calls)))
+                {
+                    Throws<InvalidOperationException>(delegate
+                    {
+                        InsertSnippetOperation.Execute(
+                            client, page, new Snippet { Id = "text" }, delegate { return Fragment(); });
+                    });
+                }
+                Equal(original, page.ToString());
+                Equal(0, calls.Count);
+                Equal(null, application.UpdatedXml);
+            }
         }
 
         private static void UnidentifiedTargetNeverUpdates()

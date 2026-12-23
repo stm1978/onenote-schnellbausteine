@@ -166,6 +166,18 @@ namespace Schnellbausteine.AddIn
             var update = new XElement(original.Root.Name,
                 original.Root.Attributes().Where(attribute => attribute.IsNamespaceDeclaration),
                 new XAttribute("ID", (string)original.Root.Attribute("ID")));
+            var tagIndices = new HashSet<string>(
+                targets[0].Descendants(OneNoteXml.One + "Tag")
+                    .Select(element => (string)element.Attribute("index")),
+                StringComparer.Ordinal);
+            if (tagIndices.Any(string.IsNullOrWhiteSpace))
+                throw new InvalidOperationException("Eine Kategorie besitzt keine eindeutige Definition.");
+            foreach (string index in tagIndices)
+            {
+                if (modified.Root.Elements(OneNoteXml.One + "TagDef")
+                    .Count(definition => (string)definition.Attribute("index") == index) != 1)
+                    throw new InvalidOperationException("Eine Kategorie besitzt keine eindeutige Definition.");
+            }
             foreach (XElement definition in modified.Root.Elements().Where(IsDefinition))
             {
                 XElement[] existing = original.Root.Elements(definition.Name)
@@ -177,7 +189,10 @@ namespace Schnellbausteine.AddIn
                     throw new InvalidOperationException(
                         "Bestehende Formatdefinitionen dürfen beim Einfügen nicht überschrieben werden.");
                 }
-                if (existing.Length == 0) update.Add(new XElement(definition));
+                if (existing.Length == 0 ||
+                    definition.Name == OneNoteXml.One + "TagDef" &&
+                    tagIndices.Contains((string)definition.Attribute("index")))
+                    update.Add(new XElement(definition));
             }
             if (original.Root.Elements().Where(IsDefinition).Any(definition =>
                 !modified.Root.Elements(definition.Name).Any(element =>

@@ -97,8 +97,10 @@ Outline-Position einzufügen.
 
 Der unveröffentlichte Einfügepfad arbeitet auf einer Kopie der gelesenen Seite.
 An OneNote werden ausschließlich der vollständige geänderte Ziel-Outline mit
-seiner bestehenden `objectID` und neue `TagDef`-/`QuickStyleDef`-Definitionen
-gesendet. Unveränderte Originalzeichnungen, Bilder, Titel, andere Outlines und
+seiner bestehenden `objectID`, neue Formatdefinitionen und die im Zielcontainer
+referenzierten bestehenden `TagDef`-Definitionen unverändert gesendet.
+Ob dies den gemeldeten Fehler bei Kategorien behebt, ist in OneNote noch nicht
+geprüft. Unveränderte Originalzeichnungen, Bilder, Titel, andere Outlines und
 unbekannte Seitendaten bleiben außerhalb dieses Updates. Änderungen außerhalb
 des Zielcontainers, fehlende oder doppelte Objekt-IDs sowie Änderungen an
 bestehenden Formatdefinitionen führen zum sichtbaren Abbruch. OneNotes
