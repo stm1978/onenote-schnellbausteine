@@ -107,11 +107,32 @@ jobs:
         shell: powershell
         run: .\installer\Test-Setup.ps1 -SetupPath "artifacts\setup\OneNote-Schnellbausteine-Setup-1.0.exe" -Platform x64 -SkipHostActivation
 
-      - name: Upload Setup artifact
+      - name: Prepare uniquely named test installer
+        if: github.ref_type != 'tag'
+        shell: powershell
+        run: |
+          $source = "artifacts\setup\OneNote-Schnellbausteine-Setup-1.0.exe"
+          $candidate = "artifacts\setup\OneNote-Schnellbausteine-Setup-1.0-Test-$env:GITHUB_RUN_ID.exe"
+          Copy-Item -LiteralPath $source -Destination $candidate
+          if ((Get-FileHash -LiteralPath $source -Algorithm SHA256).Hash -ne
+              (Get-FileHash -LiteralPath $candidate -Algorithm SHA256).Hash) {
+            throw "Test installer does not match the setup that passed lifecycle checks."
+          }
+
+      - name: Upload test installer
+        if: github.ref_type != 'tag'
         uses: actions/upload-artifact@v4
         with:
-          name: OneNote-Schnellbausteine-1.0-Testkandidat
-          path: artifacts/setup/OneNote-Schnellbausteine-Setup-1.0.exe
+          name: OneNote-Schnellbausteine-1.0-Test-${{ github.run_id }}
+          path: artifacts\setup\OneNote-Schnellbausteine-Setup-1.0-Test-${{ github.run_id }}.exe
+          if-no-files-found: error
+
+      - name: Upload release installer artifact
+        if: github.ref_type == 'tag'
+        uses: actions/upload-artifact@v4
+        with:
+          name: OneNote-Schnellbausteine-1.0-Release
+          path: artifacts\setup\OneNote-Schnellbausteine-Setup-1.0.exe
           if-no-files-found: error
 
       - name: Create or update GitHub Release

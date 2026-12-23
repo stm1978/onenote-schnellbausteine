@@ -2,6 +2,7 @@
 
 ## Unveröffentlicht
 
+- CI-Testinstaller und ihre Artefakte tragen zur eindeutigen Unterscheidung jetzt die jeweilige GitHub-Run-ID im Dateinamen. Die Prüfsumme der umbenannten Kopie wird mit dem zuvor geprüften Setup verglichen; reguläre Release-Dateinamen bleiben unverändert.
 - Bei OneNotes Fehler `0x80042001` wird eine begrenzte XML-Strukturauswertung protokolliert. Sie enthält keine Notiztexte, Bilddaten, Objekt-IDs oder Attributwerte und ändert weder Update-Verhalten noch Fehlerbehandlung. Eine Probe gegen das OneNote-XML-Schema mit vorhandenen Offline-Listen und Bausteinen reproduzierte den gemeldeten Fehler nicht; dessen Ursache bleibt offen.
 - Die Bildübernahme verarbeitet die in OneNote beobachtete `CallbackID` als Kindelement und ersetzt sie an derselben Stelle durch Bilddaten; auch Bild und Text gemeinsam sind als Regression abgedeckt. In OneNote ist die Korrektur noch nicht geprüft. Beim Einfügen eines weiteren Textbausteins in eine Liste meldete OneNote ungültiges XML (`0x80042001`); dessen Ursache ist noch ungeklärt.
 - Die Zielcontainerprüfung ignoriert die Auswahlmarkierung der Seite selbst. Diese von OneNote bei einer Textauswahl gesetzte Markierung führte zuvor zur Fehlermeldung „Die Auswahl besitzt keinen eindeutig identifizierten Textcontainer“; eindeutige Container-IDs und die übrigen Schutzprüfungen bleiben erforderlich. Die Korrektur ist noch nicht in OneNote validiert.
