@@ -1,6 +1,7 @@
 # OneNote Schnellbausteine
 
-**Beta 0.2.5** von **Stefan Malter | Malter365.de**
+**Entwicklungsstand: eingeschränkte Text-Variante (unveröffentlicht)**
+von **Stefan Malter | Malter365.de**
 
 OneNote Schnellbausteine ist ein bewusst kleines, lokales COM-Add-in für **OneNote
 Desktop unter Windows** (Microsoft 365 bzw. OneNote 2016). Markierte
@@ -21,7 +22,7 @@ kopierten OneMore-Quellcode.
 > Gespeicherte Bausteine unter `%LOCALAPPDATA%\Schnellbausteine\Data` werden
 > dabei nicht gelöscht.
 
-## Beta 0.2.5 herunterladen und installieren
+## Installationsstatus
 
 > [!CAUTION]
 > **Beta 0.2.5 vorerst nicht zum Einfügen verwenden.** Ein Tester meldet, dass
@@ -29,10 +30,10 @@ kopierten OneMore-Quellcode.
 > verlieren. Der bisherige XML-Pfad schreibt die gesamte Seite zurück.
 > Der noch unveröffentlichte Stand schreibt nur den eindeutig identifizierten
 > Ziel-Textcontainer und neue Formatdefinitionen zurück. Andere Seitenobjekte
-> werden nicht zurückgesendet. Freihand-Bausteine und Zielcontainer mit
-> Freihanddaten bleiben gesperrt.
+> werden nicht zurückgesendet. Freihand-Bausteine und das Einfügen auf Seiten
+> mit Freihand bleiben vollständig gesperrt.
 > Diese Änderungen sind im veröffentlichten Installer nicht enthalten und
-> stellt keine Reparatur der Ink-Darstellung dar.
+> stellen keine Reparatur der Ink-Darstellung dar.
 > Zudem blockiert Microsoft Defender den veröffentlichten Installer als
 > `Program:Win32/Contebrew.A!ml`. Die Erkennung ist nicht geklärt;
 > Schutzmaßnahmen nicht umgehen und den Installer nicht weitergeben.
@@ -41,16 +42,13 @@ kopierten OneMore-Quellcode.
 > Dies ist eine öffentliche Testversion. Bitte wichtige OneNote-Notizbücher wie
 > gewohnt synchronisieren bzw. sichern.
 
-1. Im Release
-   [**OneNote Schnellbausteine – Beta 0.2.5**](https://github.com/stm1978/onenote-schnellbausteine/releases/tag/v0.2.5-beta.1)
-   die Datei **`OneNote-Schnellbausteine-Setup-Beta-0.2.5.exe`** herunterladen.
-2. OneNote vollständig schließen.
-3. Die heruntergeladene Setup-Datei doppelklicken und **Installieren** wählen.
-4. OneNote neu starten.
+Derzeit ist **kein Installer zur Nutzung oder Weitergabe empfohlen**. Die
+eingeschränkte Text-Variante ist noch nicht veröffentlicht und muss erst in
+OneNote validiert werden. Die Defender-Erkennung ist ebenfalls ungeklärt.
 
-Das universelle Setup erkennt automatisch, ob OneNote 32 oder 64 Bit verwendet, und installiert
-die passende Add-in-Version ausschließlich für das aktuelle Windows-Konto.
-Administratorrechte und PowerShell-Befehle sind nicht erforderlich.
+Das vorhandene Setup ist für 32- und 64-Bit-OneNote ausgelegt und installiert
+für das aktuelle Windows-Konto. Die neue Text-Variante ist damit noch nicht
+für die Verteilung freigegeben.
 
 **Voraussetzungen:** Windows 10/11, .NET Framework 4.8 und OneNote Desktop aus
 Microsoft 365 oder OneNote 2016. ARM64 ist im MVP nicht enthalten.
@@ -69,14 +67,15 @@ Lokale Schnellbausteine werden durch Upgrade oder Deinstallation nicht gelöscht
 
 ## Bedienung
 
-Im noch unveröffentlichten Speicherpfad wird vor dem Namensdialog nur die
-Seitenstruktur einschließlich Auswahlmarkierungen (`piSelection`) aufgenommen.
-Erst nach Bestätigung des Namens lädt das Add-in die Binärdaten der ausgewählten
-Bilder und vollständigen Freihandobjekte nach. Abbrechen lädt keine Binärdaten.
+Der noch unveröffentlichte Stand ist auf Textbausteine beschränkt. Vor dem
+Namensdialog wird die Seitenstruktur einschließlich Auswahlmarkierungen
+(`piSelection`) aufgenommen. Erkannte ausgewählte Freihandzeichnungen, Bilder,
+Tabellen und Dateien werden sichtbar abgelehnt. Nach der Extraktion wird das
+Fragment zusätzlich auf unterstützte Textstrukturen geprüft.
 Die Auswahl wird nach dem Dialog nicht erneut gelesen.
 
-1. Inhalt auf einer OneNote-Seite markieren.
-2. Im Kontextmenü von Text, Outline-Handle, Tabelle oder Freihandauswahl
+1. Text auf einer OneNote-Seite markieren.
+2. Im Kontextmenü von Text oder Outline-Handle
    **Als Schnellbaustein speichern...** wählen und einen eindeutigen Namen
    eingeben. Bei Namenskonflikten wird explizit nachgefragt, ob überschrieben
    oder ein anderer Name verwendet werden soll.
@@ -87,8 +86,8 @@ Die Auswahl wird nach dem Dialog nicht erneut gelesen.
    Verwaltung zum Umbenennen oder Löschen nach Bestätigung.
 
 Beim Einfügen ersetzt ein Baustein markierten Text wie in Word. Reine
-Textfragmente werden direkt in den Lauf eingefügt. Blockinhalte (Listen,
-Tabellen, Bilder oder mehrere Absätze) teilen den aktuellen Absatz sicher und
+Textfragmente werden direkt in den Lauf eingefügt. Textblöcke wie Listen
+oder mehrere Absätze teilen den aktuellen Absatz und
 werden dazwischen eingesetzt. Bei einem technisch nicht eindeutig teilbaren
 Cursor in Hyperlink- oder MathML-Inhalt wird der Baustein hinter dem betroffenen
 Absatz eingefügt; der Spezialinhalt bleibt unverändert. Nach dem Klick auf einen
@@ -125,16 +124,10 @@ Alle Daten bleiben lokal unter:
 `catalog.json` enthält nur versionierte Metadaten. Jeder Baustein liegt unter
 einer zufälligen ID als eigene XML-Datei in `snippets`; Namen werden nie als
 Dateinamen verwendet. Schreibvorgänge erfolgen über eine temporäre Datei im
-gleichen Verzeichnis und anschließendes atomisches Ersetzen. Bilder werden als
-Base64-Daten im Fragment gespeichert. OneNote-`TagDef`- und
-`QuickStyleDef`-Abhängigkeiten werden mitgespeichert und beim Einfügen auf die
-Zielseite abgebildet. Neue Fragmente speichern außerdem die aus Outline, Tabelle,
-Bild oder Freihandzeichnung abgeleitete Mindestbreite kulturunabhängig.
-Vollständig markierte Freihandzeichnungen werden mit `Size`, `ShapeInfo`,
-`inkOrigin` und opaken Base64-Daten gespeichert. Eine `callbackID` wird vor dem
-Speichern über OneNote materialisiert; externe `File`-Pfade werden nie
-persistiert. Bestehende Fragmente ohne
-diese optionale Angabe bleiben lesbar und verändern die Zielbreite nicht.
+gleichen Verzeichnis und anschließendes atomisches Ersetzen. OneNote-`TagDef`-
+und `QuickStyleDef`-Abhängigkeiten werden mitgespeichert und beim Einfügen auf
+die Zielseite abgebildet. Alte Bausteine mit anderen Inhalten bleiben auf der
+Festplatte und können verwaltet oder gelöscht werden, werden aber nicht eingefügt.
 
 ## Einschränkungen
 
@@ -143,27 +136,17 @@ diese optionale Angabe bleiben lesbar und verändern die Zielbreite nicht.
 - Nur OneNote Desktop für Windows; nicht OneNote im Web, macOS oder die alte
   Windows-10-Store-App.
 - Keine Cloud-Synchronisierung, Kategorien, KI, Vorlagen oder Platzhalter.
-- Eingebettete Dateien sind nicht Ziel des MVP. Formatierter Text,
-  Überschriften, Listen, OneNote-Tags/Checkboxen, Bilder, ganze Tabellen,
-  vollständige Tabellenzeilen/-spalten, rechteckige Zellbereiche und vollständige
-  Freihandzeichnungen werden unterstützt. Eindeutig getrennte Auswahlwurzeln aus
-  Text, Bild oder genau einer Tabelle können gemeinsam mit einer oder mehreren
-  vollständigen Freihandzeichnungen dokumentgeordnet gespeichert werden.
-- Mehrere Tabellen, nicht rechteckige Zellbereiche, Tabellen mit extern
-  markierten Inhalten, überlappende Auswahlwurzeln sowie partielle oder durch
-  vollständig markierte Seitenvorfahren mehrdeutige Freihandauswahlen werden
-  sicher abgelehnt.
-- Eine Lasso-Auswahl wird nicht offline auf einzelne Striche zugeschnitten.
-  Gespeichert wird ausschließlich ein vollständiger `InkDrawing`-Blob, den
-  OneNote selbst als eigenständige Binärdaten
-  liefert. Fehlen diese Daten, bricht der Speichervorgang sichtbar ab.
+- Nur Textbausteine mit unterstützter Text-, Absatz-, Listen- und Tag-Struktur
+  sind im unveröffentlichten Stand vorgesehen. Auswahlen mit erkannten Bildern,
+  Tabellen (auch Text in Tabellen), eingebetteten Dateien oder Freihand werden
+  ebenso wie unbekannte Fragmentstrukturen sichtbar abgelehnt.
 - Tester melden für Beta 0.2.5 weiterhin falsche Anordnung zusammengesetzter
   Zeichnungen und einfarbige Rainbow-Striche. Die XML-Roundtrip-Tests belegen
   keine originalgetreue Darstellung in OneNote; diese Fehler sind noch offen.
 - Als Schutz vor Farbverlust verweigert der unveröffentlichte Add-in-Stand
-  Einfügen, sobald der Ziel-Textcontainer oder Baustein `InkDrawing` enthält.
-  Freihand in anderen Containern oder direkt auf der Seite wird nicht erneut
-  geschrieben und sperrt einen getrennten Textcontainer nicht mehr.
+  das Einfügen, sobald die gelesene Zielseite oder der Baustein
+  `InkDrawing` enthält. Der Schutz setzt voraus, dass OneNote die vorhandenen
+  Freihandobjekte im Seitenexport meldet; die reale Validierung steht noch aus.
 - Hyperlink-/MathML-Spezialcursor werden absichtlich nur an einer sicheren
   Absatzgrenze behandelt, damit kein Inhalt verloren geht.
 
@@ -182,8 +165,9 @@ diese optionale Angabe bleiben lesbar und verändern die Zielbreite nicht.
 - **OneNote reagiert nach einem Befehl nicht:** OneNote vollständig schließen und
   neu starten. Bleibt das Problem bestehen, bitte ein
   [GitHub-Issue](https://github.com/stm1978/onenote-schnellbausteine/issues) erstellen.
-- **Bilder fehlen:** Den Baustein erneut speichern. Der Speichervorgang bricht
-  sichtbar ab, wenn OneNote für ein Callback-Bild keine Binärdaten liefert.
+- **Baustein wird abgelehnt:** Diese Variante verwendet keine gespeicherten
+  Bausteine mit Bildern, Tabellen, Freihand oder anderen eingebetteten Objekten.
+  Ihre Dateien bleiben erhalten und können in der Verwaltung gelöscht werden.
 - **Defekter Katalog:** `catalog.json` wird nicht still verworfen. Die
   Fehlermeldung und `addin.log` nennen den betroffenen Pfad; die einzelnen
   Fragmentdateien bleiben erhalten.

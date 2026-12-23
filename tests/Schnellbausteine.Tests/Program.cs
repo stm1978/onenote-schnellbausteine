@@ -26,6 +26,11 @@ namespace Schnellbausteine.Tests
             CompleteColumnsAreCapturedCompactly,
             RectangularCellsRoundTripAtTextAnchor,
             InvalidTableSelectionsAreRejected,
+            SelectedInkIsRejectedBeforeCapture,
+            FullySelectedInkAncestorIsRejected,
+            UnselectedInkDoesNotBlockTextCapture,
+            NonTextSelectionsAreRejected,
+            TextOnlyFragmentRejectsOtherContent,
             InlineInkDataIsCapturedLosslessly,
             InkCallbackIsMaterializedAndMetadataRemoved,
             SelectionOnlyCaptureLoadsOnlySelectedBinaryObjects,
@@ -108,6 +113,69 @@ namespace Schnellbausteine.Tests
             }
             Console.WriteLine((Tests.Count - failed) + "/" + Tests.Count + " Tests erfolgreich.");
             return failed == 0 ? 0 : 1;
+        }
+
+        private static void SelectedInkIsRejectedBeforeCapture()
+        {
+            foreach (string marker in new[] {
+                "<one:InkDrawing selected=\"all\"/>",
+                "<one:InkDrawing selected=\"partial\"/>",
+                "<one:InkDrawing><one:Data selected=\"all\"/></one:InkDrawing>" })
+            {
+                XDocument page = Page("<one:Outline><one:OEChildren><one:OE>" +
+                    "<one:T selected=\"all\">Text</one:T>" + marker +
+                    "</one:OE></one:OEChildren></one:Outline>");
+                Throws<InvalidOperationException>(() => OneNoteXml.ValidateTextOnlySelection(page));
+            }
+        }
+
+        private static void FullySelectedInkAncestorIsRejected()
+        {
+            XDocument page = Page("<one:Outline><one:OEChildren><one:OE selected=\"all\">" +
+                "<one:T>Text</one:T><one:InkDrawing/></one:OE></one:OEChildren></one:Outline>");
+            Throws<InvalidOperationException>(() => OneNoteXml.ValidateTextOnlySelection(page));
+        }
+
+        private static void UnselectedInkDoesNotBlockTextCapture()
+        {
+            XDocument page = Page("<one:Outline><one:OEChildren><one:OE selected=\"partial\">" +
+                "<one:T selected=\"all\">Text</one:T><one:InkDrawing/>" +
+                "</one:OE></one:OEChildren></one:Outline>");
+            OneNoteXml.ValidateTextOnlySelection(page);
+            XDocument fragment = OneNoteXml.ExtractSelection(page, null);
+            Equal(false, fragment.Descendants(OneNoteXml.One + "InkDrawing").Any());
+            Equal("Text", fragment.Descendants(OneNoteXml.One + "T").Single().Value);
+        }
+
+        private static void NonTextSelectionsAreRejected()
+        {
+            foreach (string element in new[] { "Image", "Table", "InsertedFile" })
+            {
+                XDocument page = Page("<one:Outline><one:OEChildren><one:OE>" +
+                    "<one:" + element + " selected=\"all\"/>" +
+                    "</one:OE></one:OEChildren></one:Outline>");
+                Throws<InvalidOperationException>(() => OneNoteXml.ValidateTextOnlySelection(page));
+            }
+            XDocument tableText = Page("<one:Outline><one:OEChildren><one:OE><one:Table>" +
+                "<one:Row><one:Cell><one:OEChildren><one:OE><one:T selected=\"all\">Text</one:T>" +
+                "</one:OE></one:OEChildren></one:Cell></one:Row></one:Table></one:OE>" +
+                "</one:OEChildren></one:Outline>");
+            Throws<InvalidOperationException>(() => OneNoteXml.ValidateTextOnlySelection(tableText));
+        }
+
+        private static void TextOnlyFragmentRejectsOtherContent()
+        {
+            OneNoteXml.ValidateTextOnlyFragment(Fragment(
+                "<one:OE><one:List><one:Bullet/></one:List><one:T>Text</one:T></one:OE>"));
+            foreach (string content in new[] {
+                "<one:Image/>", "<one:Table/>", "<one:InkDrawing/>",
+                "<one:InsertedFile/>", "<one:UnknownFutureObject/>" })
+            {
+                XDocument fragment = Fragment("<one:OE><one:T>Text</one:T>" + content + "</one:OE>");
+                Throws<InvalidOperationException>(() => OneNoteXml.ValidateTextOnlyFragment(fragment));
+            }
+            Throws<InvalidOperationException>(() =>
+                OneNoteXml.ValidateTextOnlyFragment(Fragment("<one:OE/>")));
         }
 
         private static void RepositoryCrudAndSorting()

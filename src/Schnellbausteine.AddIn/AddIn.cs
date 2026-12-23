@@ -202,6 +202,7 @@ namespace Schnellbausteine.AddIn
                 {
                     throw new InvalidOperationException("OneNote meldet keine markierte Auswahl.");
                 }
+                OneNoteXml.ValidateTextOnlySelection(selectedPage);
                 IntPtr ownerHandle = oneNote.CurrentWindowHandle;
                 var owner = new WindowHandleOwner(
                     ownerHandle == IntPtr.Zero ? fallbackOwnerHandle : ownerHandle);
@@ -238,6 +239,7 @@ namespace Schnellbausteine.AddIn
                         Stopwatch stopwatch = Stopwatch.StartNew();
                         Log.Trace("onenote.selection.extract", "before");
                         XDocument fragment = OneNoteXml.ExtractSelection(selectedPage, oneNote.ReadBinary);
+                        OneNoteXml.ValidateTextOnlyFragment(fragment);
                         Log.Trace("onenote.selection.extract", "after");
                         Log.Diagnostic("performance.save.extract",
                             "elapsedMs=" + stopwatch.ElapsedMilliseconds);

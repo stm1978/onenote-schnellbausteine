@@ -246,7 +246,9 @@ namespace Schnellbausteine.Tests
                 CaptureReadDefersBinaryAndPreservesSelectedPage();
                 InsertReadStillIncludesPageBinaryData();
                 InkInTargetContainerBlocksInsertWithoutMutation();
+                UnrelatedInkOnPageBlocksInsertWithoutMutation();
                 InkSnippetBlocksInsertWithoutMutation();
+                NonTextSnippetBlocksInsertWithoutMutation();
                 DirectInkUpdateIsBlockedBeforeCom();
                 TextOnlyInsertStillUpdatesThePage();
                 ScopedInsertOmitsUnrelatedInkAndPageObjects();
@@ -257,7 +259,7 @@ namespace Schnellbausteine.Tests
                 FailedScopedUpdateLeavesSourceUnchanged();
                 ExpirationSurfaceIsRemoved();
                 FeatureActionsRemainAvailableWithoutClock();
-                Console.WriteLine("31/31 OneNote-Client-Harness-Tests erfolgreich.");
+                Console.WriteLine("33/33 OneNote-Client-Harness-Tests erfolgreich.");
                 return 0;
             }
             catch (Exception exception)
@@ -709,6 +711,63 @@ namespace Schnellbausteine.Tests
             Equal(null, application.UpdatedXml);
         }
 
+        private static void UnrelatedInkOnPageBlocksInsertWithoutMutation()
+        {
+            XNamespace one = OneNoteXml.One;
+            foreach (bool nested in new[] { false, true })
+            {
+                var calls = new List<string>();
+                var application = new FakeApplication(calls);
+                XDocument page = Page();
+                var ink = new XElement(one + "InkDrawing",
+                    new XElement(one + "Data", "AQID"));
+                if (nested)
+                    page.Root.Add(new XElement(one + "Outline",
+                        new XAttribute("objectID", "other-outline"),
+                        new XElement(one + "OEChildren", new XElement(one + "OE", ink))));
+                else page.Root.Add(ink);
+                string original = page.ToString();
+                bool loaded = false;
+                using (var client = CreateClient(application, new FakeWindowActivator(calls)))
+                {
+                    Throws<InvalidOperationException>(delegate
+                    {
+                        InsertSnippetOperation.Execute(client, page, new Snippet { Id = "text" },
+                            delegate { loaded = true; return Fragment(); });
+                    });
+                }
+                Equal(false, loaded);
+                Equal(original, page.ToString());
+                Equal(0, calls.Count);
+                Equal(null, application.UpdatedXml);
+            }
+        }
+
+        private static void NonTextSnippetBlocksInsertWithoutMutation()
+        {
+            XNamespace one = OneNoteXml.One;
+            foreach (string name in new[] { "Image", "Table", "InsertedFile", "UnknownFutureObject" })
+            {
+                var calls = new List<string>();
+                var application = new FakeApplication(calls);
+                XDocument page = Page();
+                string original = page.ToString();
+                XDocument fragment = Fragment();
+                fragment.Descendants(one + "OE").Single().Add(new XElement(one + name));
+                using (var client = CreateClient(application, new FakeWindowActivator(calls)))
+                {
+                    Throws<InvalidOperationException>(delegate
+                    {
+                        InsertSnippetOperation.Execute(
+                            client, page, new Snippet { Id = "legacy" }, delegate { return fragment; });
+                    });
+                }
+                Equal(original, page.ToString());
+                Equal(0, calls.Count);
+                Equal(null, application.UpdatedXml);
+            }
+        }
+
         private static void DirectInkUpdateIsBlockedBeforeCom()
         {
             var calls = new List<string>();
@@ -747,8 +806,6 @@ namespace Schnellbausteine.Tests
 
         private static void ScopedInsertOmitsUnrelatedInkAndPageObjects()
         {
-            var calls = new List<string>();
-            var application = new FakeApplication(calls);
             XDocument page = Page();
             XNamespace one = OneNoteXml.One;
             page.Root.Add(
@@ -762,13 +819,11 @@ namespace Schnellbausteine.Tests
                     new XElement(one + "T", "Original title"))),
                 new XElement(one + "UnknownFutureData", "must not roundtrip"));
             string original = page.ToString();
-            using (var client = CreateClient(application, new FakeWindowActivator(calls)))
-            {
-                InsertSnippetOperation.Execute(
-                    client, page, new Snippet { Id = "text" }, delegate { return Fragment(); });
-            }
+            XDocument modified = new XDocument(page);
+            OneNoteXml.InsertAtSelection(modified, Fragment());
+            XDocument update = InsertSnippetOperation.CreateScopedUpdate(
+                page, modified, page.Root.Elements(one + "Outline").First());
             Equal(original, page.ToString());
-            XDocument update = XDocument.Parse(application.UpdatedXml);
             Equal("page-id", (string)update.Root.Attribute("ID"));
             Equal(1, update.Root.Elements().Count());
             Equal("target-outline", (string)update.Root.Elements().Single().Attribute("objectID"));
@@ -776,7 +831,6 @@ namespace Schnellbausteine.Tests
             Equal(false, update.Descendants(one + "Image").Any());
             Equal(false, update.Descendants(one + "Title").Any());
             Equal(false, update.Descendants(one + "UnknownFutureData").Any());
-            Equal("update,activate:123", string.Join(",", calls));
             OneNoteXml.ValidatePostInsertCaret(update);
         }
 

@@ -101,6 +101,45 @@ namespace Schnellbausteine.Core
             return selected[0].Value.Length > 0 && !ContainsSpecialMarkup(selected[0]);
         }
 
+        public static void ValidateTextOnlySelection(XDocument page)
+        {
+            if (page == null) throw new ArgumentNullException("page");
+            if (page.Descendants().Where(element =>
+                element.Name == One + "InkDrawing" ||
+                element.Name == One + "Image" ||
+                element.Name == One + "Table" ||
+                element.Name == One + "InsertedFile").Any(element =>
+                IsSelected(element) ||
+                element.Descendants().Any(IsSelected) ||
+                element.Ancestors().Any(IsFullySelected)))
+            {
+                throw new InvalidOperationException(
+                    "In dieser Version können nur Textbausteine gespeichert werden. " +
+                    "Freihandzeichnungen, Bilder, Tabellen und Dateien sind nicht verfügbar.");
+            }
+        }
+
+        public static void ValidateTextOnlyFragment(XDocument fragment)
+        {
+            if (fragment == null) throw new ArgumentNullException("fragment");
+            XElement content = fragment.Root == null
+                ? null : fragment.Root.Element(Snippet + "Content");
+            if (content == null || !content.Descendants(One + "T").Any() ||
+                content.Descendants().Any(element =>
+                    element.Name != One + "OE" &&
+                    element.Name != One + "OEChildren" &&
+                    element.Name != One + "T" &&
+                    element.Name != One + "List" &&
+                    element.Name != One + "Bullet" &&
+                    element.Name != One + "Number" &&
+                    element.Name != One + "Tag"))
+            {
+                throw new InvalidOperationException(
+                    "In dieser Version können nur Textbausteine ohne Freihandzeichnungen, " +
+                    "Bilder, Tabellen oder andere eingebettete Objekte verwendet werden.");
+            }
+        }
+
         public static XDocument ExtractSelection(XDocument page, Func<string, string> binaryResolver)
         {
             if (page == null) throw new ArgumentNullException("page");

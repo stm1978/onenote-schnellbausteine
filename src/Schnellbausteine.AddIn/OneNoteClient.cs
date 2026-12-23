@@ -153,9 +153,9 @@ namespace Schnellbausteine.AddIn
             if (document.Descendants(OneNoteXml.One + "InkDrawing").Any())
             {
                 throw new InvalidOperationException(
-                    "Einfügen ist für Freihand-Bausteine und in Textcontainern mit Freihandzeichnungen " +
-                    "vorübergehend gesperrt. Der XML-Schreibpfad kann Farbeffekte vorhandener " +
-                    "Originalzeichnungen verlieren. Die Seite wurde nicht aktualisiert.");
+                    "Freihand-Bausteine und das Einfügen auf Seiten mit Freihandzeichnungen " +
+                    "sind zum Schutz vorhandener Zeichnungen derzeit gesperrt. " +
+                    "Die Seite wurde nicht aktualisiert.");
             }
         }
 
