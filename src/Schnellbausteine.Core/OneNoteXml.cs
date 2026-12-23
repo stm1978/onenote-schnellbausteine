@@ -415,38 +415,51 @@ namespace Schnellbausteine.Core
             IList<XElement> rawMarkers,
             IList<XElement> structuralTables)
         {
-            if (structuralTables.Count != 1)
+            if (structuralTables.Any(table =>
+                table.Ancestors(One + "Table").Any()))
             {
                 throw new InvalidOperationException(
-                    "Eine Auswahl aus mehreren Tabellen kann nicht als Schnellbaustein gespeichert werden.");
+                    "Verschachtelte Tabellen können nicht gemeinsam als Schnellbaustein gespeichert werden.");
+            }
+            foreach (XElement table in structuralTables)
+            {
+                ValidateTableSelectionMarkers(table, rawMarkers);
             }
 
-            XElement table = structuralTables[0];
-            if (rawMarkers.Any(marker => !IsRelatedSelectionMarker(marker, table)))
+            List<XElement> markers = GetEffectiveCaptureMarkers(rawMarkers);
+            if (markers.Any(marker => marker.Name != One + "T" && IsPartial(marker)))
             {
                 throw new InvalidOperationException(
-                    "Tabellen und externe Inhalte können nicht gemeinsam als Schnellbaustein gespeichert werden.");
+                    "OneNote meldet nur einen unvollständigen Block ohne präzise Nachfahrmarkierung.");
             }
-            ValidateTableSelectionMarkers(table, rawMarkers);
-            foreach (XElement ancestor in table.Ancestors().Where(IsFullySelected))
+            List<XElement> roots = BuildContentCaptureRoots(markers)
+                .OrderBy(element => element, XNode.DocumentOrderComparer).ToList();
+            List<XElement> outlines = roots
+                .Select(root => root.Ancestors(One + "Outline").FirstOrDefault())
+                .Distinct().ToList();
+            if (outlines.Count != 1 || outlines[0] == null)
+                throw new InvalidOperationException("Die Auswahl überspannt mehrere oder unbekannte Outlines.");
+
+            var captured = new List<XElement>();
+            foreach (XElement root in roots)
             {
-                if (ancestor.Descendants().Any(element =>
-                    !ReferenceEquals(element, table) &&
-                    element.Name != One + "Table" &&
-                    !element.Ancestors().Any(parent => ReferenceEquals(parent, table)) &&
-                    IsContentElement(element)))
+                XElement clone = new XElement(root);
+                List<XElement> originals = root.DescendantsAndSelf().ToList();
+                List<XElement> copies = clone.DescendantsAndSelf().ToList();
+                for (int i = 0; i < originals.Count; i++)
                 {
-                    throw new InvalidOperationException(
-                        "Die Auswahl enthält neben der Tabelle weitere Inhalte.");
+                    if (!structuralTables.Contains(originals[i])) continue;
+                    XElement table = ExtractSelectedTableRectangle(originals[i]);
+                    table.SetAttributeValue("selected", "all");
+                    copies[i].ReplaceWith(table);
                 }
+                PruneUnselectedContent(clone, root.Ancestors().Any(IsFullySelected));
+                captured.Add(clone);
             }
-
-            XElement compactTable = ExtractSelectedTableRectangle(table);
-            XElement outline = table.Ancestors(One + "Outline").FirstOrDefault();
             return new CaptureContext
             {
-                Roots = new List<XElement> { new XElement(One + "OE", compactTable) },
-                Outline = outline,
+                Roots = captured,
+                Outline = outlines[0],
                 PruneRoots = false
             };
         }
@@ -457,6 +470,7 @@ namespace Schnellbausteine.Core
         {
             List<XElement> selectedCells = table.Descendants(One + "Cell")
                 .Where(cell =>
+                    table.AncestorsAndSelf().Any(IsFullySelected) ||
                     IsFullySelected(cell) ||
                     cell.Ancestors().Any(ancestor =>
                         ReferenceEquals(ancestor, table) && IsFullySelected(ancestor) ||
@@ -473,7 +487,7 @@ namespace Schnellbausteine.Core
 
         private static XElement ExtractSelectedTableRectangle(XElement table)
         {
-            if (IsFullySelected(table)) return new XElement(table);
+            if (table.AncestorsAndSelf().Any(IsFullySelected)) return new XElement(table);
 
             List<XElement> rows = table.Elements(One + "Row").ToList();
             if (rows.Count == 0)

@@ -255,6 +255,7 @@ namespace Schnellbausteine.Tests
                 NonTextSnippetBlocksInsertWithoutMutation();
                 SupportedRichSnippetsReachScopedUpdate();
                 CaptureStoreAndInsertSupportedContent();
+                CaptureStoreAndInsertMultipleTables();
                 DirectInkUpdateIsBlockedBeforeCom();
                 TextOnlyInsertStillUpdatesThePage();
                 PageAndOutlineSelectionMarkersAllowTextCursor();
@@ -268,7 +269,7 @@ namespace Schnellbausteine.Tests
                 FailedScopedUpdateLeavesSourceUnchanged();
                 ExpirationSurfaceIsRemoved();
                 FeatureActionsRemainAvailableWithoutClock();
-                Console.WriteLine("39/39 OneNote-Client-Harness-Tests erfolgreich.");
+                Console.WriteLine("40/40 OneNote-Client-Harness-Tests erfolgreich.");
                 return 0;
             }
             catch (Exception exception)
@@ -915,6 +916,57 @@ namespace Schnellbausteine.Tests
                         Equal(1, updated.Descendants(one + "List").Count());
                 });
             }
+        }
+
+        private static void CaptureStoreAndInsertMultipleTables()
+        {
+            XNamespace one = OneNoteXml.One;
+            var children = new XElement(one + "OEChildren", new XAttribute("selected", "partial"));
+            for (int i = 1; i <= 5; i++)
+            {
+                var paragraph = new XElement(one + "OE", new XAttribute("selected", "all"));
+                if (i == 3) paragraph.Add(new XElement(one + "Tag", new XAttribute("index", "0")));
+                paragraph.Add(new XElement(one + "Table", new XAttribute("selected", "partial"),
+                    new XElement(one + "Columns", new XElement(one + "Column",
+                        new XAttribute("index", "0"), new XAttribute("width", "100"))),
+                    new XElement(one + "Row", new XAttribute("selected", "partial"),
+                        new XElement(one + "Cell", new XAttribute("selected", "partial"),
+                            new XElement(one + "OEChildren", new XAttribute("selected", "partial"),
+                                new XElement(one + "OE", new XAttribute("selected", "partial"),
+                                    new XElement(one + "T", new XAttribute("selected", "all"),
+                                        new XCData("table" + i))))))));
+                children.Add(paragraph);
+                if (i < 5) children.Add(new XElement(one + "OE", new XAttribute("selected", "partial"),
+                    new XElement(one + "T", new XAttribute("selected", "all"),
+                        new XCData("between" + i))));
+            }
+            var source = new XDocument(new XElement(one + "Page", new XAttribute("selected", "partial"),
+                new XElement(one + "TagDef", new XAttribute("index", "0"),
+                    new XAttribute("name", "Task"), new XAttribute("type", "1"),
+                    new XAttribute("symbol", "3")),
+                new XElement(one + "Outline", new XAttribute("selected", "partial"), children)));
+            string original = source.ToString();
+            OneNoteXml.ValidateSupportedSelection(source);
+            XDocument fragment = OneNoteXml.ExtractSelection(source, null);
+            OneNoteXml.ValidateSupportedFragment(fragment);
+            Equal(original, source.ToString());
+            WithTemporaryRepository(delegate(SnippetRepository repository)
+            {
+                Snippet saved = repository.Save("Tables", fragment, false);
+                var calls = new List<string>();
+                var application = new FakeApplication(calls);
+                using (var client = CreateClient(application, new FakeWindowActivator(calls)))
+                    InsertSnippetOperation.Execute(client, Page(), saved, repository.LoadFragment);
+                Equal("update,activate:123", string.Join(",", calls));
+                XDocument update = XDocument.Parse(application.UpdatedXml);
+                Equal(5, update.Descendants(one + "Table").Count());
+                Equal("table1,between1,table2,between2,table3,between3,table4,between4,table5",
+                    string.Join(",", update.Descendants(one + "T")
+                        .Where(text => text.Value.Length > 0).Select(text => text.Value)));
+                Equal(1, update.Descendants(one + "Tag").Count());
+                Equal(1, update.Root.Elements(one + "TagDef").Count());
+                OneNoteXml.ValidatePostInsertCaret(update);
+            });
         }
 
         private static void DirectInkUpdateIsBlockedBeforeCom()

@@ -25,6 +25,7 @@ namespace Schnellbausteine.Tests
             CompleteRowsAreCapturedCompactly,
             CompleteColumnsAreCapturedCompactly,
             RectangularCellsRoundTripAtTextAnchor,
+            MultipleTablesAndTextRoundTrip,
             InvalidTableSelectionsAreRejected,
             SelectedInkIsRejectedBeforeCapture,
             FullySelectedInkAncestorIsRejected,
@@ -420,26 +421,14 @@ namespace Schnellbausteine.Tests
                 .SetAttributeValue("selected", "all");
             Throws<InvalidOperationException>(() =>
                 OneNoteXml.ExtractSelection(nonRectangular, null));
-
-            XDocument mixed = TableSelectionPage(
-                " selected=\"partial\"",
-                " selected=\"partial\"",
-                " selected=\"all\"",
-                " selected=\"all\"");
-            mixed.Descendants(OneNoteXml.One + "OE").First()
-                .AddBeforeSelf(new XElement(OneNoteXml.One + "OE",
-                    new XElement(OneNoteXml.One + "T",
-                        new XAttribute("selected", "all"),
-                        new XCData("extern"))));
-            Throws<InvalidOperationException>(() => OneNoteXml.ExtractSelection(mixed, null));
-
-            XDocument multi = Page(
-                "<one:Outline><one:OEChildren><one:OE><one:Table selected=\"all\">" +
-                TableColumns() + TableRows(string.Empty) + "</one:Table></one:OE>" +
-                "<one:OE><one:Table selected=\"all\">" +
-                TableColumns() + TableRows(string.Empty) + "</one:Table></one:OE>" +
-                "</one:OEChildren></one:Outline>");
-            Throws<InvalidOperationException>(() => OneNoteXml.ExtractSelection(multi, null));
+            XDocument mixedNonRectangular = new XDocument(nonRectangular);
+            mixedNonRectangular.Descendants(OneNoteXml.One + "OEChildren").First()
+                .AddFirst(new XElement(OneNoteXml.One + "OE",
+                    XElement.Parse(
+                        "<one:Table xmlns:one=\"" + OneNoteXml.One + "\" selected=\"all\">" +
+                        TableColumns() + TableRows(string.Empty) + "</one:Table>")));
+            Throws<InvalidOperationException>(() =>
+                OneNoteXml.ExtractSelection(mixedNonRectangular, null));
 
             XDocument extraPartialContent = TableSelectionPage(
                 " selected=\"partial\"",
@@ -451,6 +440,71 @@ namespace Schnellbausteine.Tests
                 .SetAttributeValue("selected", "all");
             Throws<InvalidOperationException>(() =>
                 OneNoteXml.ExtractSelection(extraPartialContent, null));
+
+            XDocument differentOutlines = Page(
+                "<one:Outline><one:OEChildren><one:OE><one:Table selected=\"all\">" +
+                TableColumns() + TableRows(string.Empty) + "</one:Table></one:OE></one:OEChildren></one:Outline>" +
+                "<one:Outline><one:OEChildren><one:OE><one:Table selected=\"all\">" +
+                TableColumns() + TableRows(string.Empty) + "</one:Table></one:OE></one:OEChildren></one:Outline>");
+            Throws<InvalidOperationException>(() => OneNoteXml.ExtractSelection(differentOutlines, null));
+
+            XDocument nested = Page(
+                "<one:Outline><one:OEChildren><one:OE><one:Table selected=\"all\">" +
+                TableColumns() + TableRows(string.Empty) + "</one:Table></one:OE></one:OEChildren></one:Outline>");
+            nested.Descendants(OneNoteXml.One + "Cell").First()
+                .Descendants(OneNoteXml.One + "OE").First()
+                .Add(new XElement(OneNoteXml.One + "Table"));
+            Throws<InvalidOperationException>(() => OneNoteXml.ExtractSelection(nested, null));
+        }
+
+        private static void MultipleTablesAndTextRoundTrip()
+        {
+            XNamespace one = OneNoteXml.One;
+            XDocument source = Page(
+                "<one:Outline selected=\"partial\"><one:OEChildren selected=\"partial\">" +
+                "<one:OE selected=\"all\"><one:Table>" + TableColumns() + TableRows(string.Empty) +
+                "</one:Table></one:OE>" +
+                "<one:OE selected=\"partial\"><one:T selected=\"all\"><![CDATA[between]]></one:T>" +
+                "<one:T><![CDATA[unselected]]></one:T></one:OE>" +
+                "<one:OE selected=\"partial\"><one:Table selected=\"partial\">" + TableColumns() +
+                "<one:Row selected=\"partial\">" +
+                TableCell("hidden", string.Empty) +
+                TableCellWithImage("selected image", " selected=\"all\"") +
+                TableCell("selected cell", " selected=\"all\"") +
+                "</one:Row></one:Table></one:OE>" +
+                "<one:OE><one:T><![CDATA[not selected]]></one:T></one:OE>" +
+                "</one:OEChildren></one:Outline>");
+            string original = source.ToString();
+            OneNoteXml.ValidateSupportedSelection(source);
+            XDocument snippet = OneNoteXml.ExtractSelection(source,
+                callback => callback == "cell-image" ? "AQID" : null);
+            OneNoteXml.ValidateSupportedFragment(snippet);
+
+            Equal(original, source.ToString());
+            XElement[] roots = snippet.Root.Element(OneNoteXml.Snippet + "Content").Elements().ToArray();
+            Equal(3, roots.Length);
+            Equal(true, roots[0].Element(one + "Table") != null);
+            Equal("between", roots[1].Element(one + "T").Value);
+            Equal(true, roots[2].Element(one + "Table") != null);
+            Equal(2, roots[2].Descendants(one + "Column").Count());
+            Equal("0,1", string.Join(",", roots[2].Descendants(one + "Column")
+                .Select(column => (string)column.Attribute("index"))));
+            Equal("AQID", roots[2].Descendants(one + "Data").Single().Value);
+            Equal(false, snippet.ToString().Contains("unselected"));
+            Equal(false, snippet.ToString().Contains("hidden"));
+            Equal(false, snippet.ToString().Contains("not selected"));
+
+            XDocument target = Page(
+                "<one:Outline><one:OEChildren><one:OE><one:T selected=\"all\"><![CDATA[]]></one:T>" +
+                "</one:OE></one:OEChildren></one:Outline>");
+            OneNoteXml.InsertAtSelection(target, snippet);
+            XElement[] inserted = target.Descendants(one + "OEChildren").First()
+                .Elements(one + "OE").Take(3).ToArray();
+            Equal(true, inserted[0].Element(one + "Table") != null);
+            Equal("between", inserted[1].Element(one + "T").Value);
+            Equal(true, inserted[2].Element(one + "Table") != null);
+            Equal("AQID", inserted[2].Descendants(one + "Data").Single().Value);
+            AssertSinglePostInsertCaret(target);
         }
 
         private static void InlineInkDataIsCapturedLosslessly()

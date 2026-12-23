@@ -66,7 +66,10 @@ Lokale Schnellbausteine werden durch Upgrade oder Deinstallation nicht gelöscht
 
 ## Bedienung
 
-Der noch unveröffentlichte Stand unterstützt Text, Listen, Tabellen und Bilder. Vor dem
+Der noch unveröffentlichte Stand unterstützt Text, Listen, Tabellen und Bilder,
+einschließlich mehrerer Tabellen und dazwischen ausgewählter Inhalte innerhalb
+eines Textcontainers. Verschachtelte Tabellen und Auswahlen über mehrere
+Textcontainer werden beim gemeinsamen Speichern abgelehnt. Vor dem
 Namensdialog wird die Seitenstruktur einschließlich Auswahlmarkierungen
 (`piSelection`) aufgenommen. Erkannte ausgewählte Freihandzeichnungen und
 eingebettete Dateien werden sichtbar abgelehnt. Nach der Extraktion wird das
@@ -141,6 +144,8 @@ oder gelöscht werden, werden aber nicht eingefügt.
 - Text, Listen, Tabellen und Bilder sind vorgesehen; ihre Verwendung muss im
   aktuellen Stand noch in OneNote geprüft werden. Eingebettete Dateien,
   Freihand und unbekannte Fragmentstrukturen werden sichtbar abgelehnt.
+- Das gemeinsame Speichern mehrerer Tabellen einschließlich ausgewähltem Text
+  ist automatisiert geprüft, aber noch nicht im realen OneNote bestätigt.
 - Tester melden für Beta 0.2.5 weiterhin falsche Anordnung zusammengesetzter
   Zeichnungen und einfarbige Rainbow-Striche. Die XML-Roundtrip-Tests belegen
   keine originalgetreue Darstellung in OneNote; diese Fehler sind noch offen.
