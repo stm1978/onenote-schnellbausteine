@@ -253,6 +253,7 @@ namespace Schnellbausteine.Tests
                 CaptureStoreAndInsertSupportedContent();
                 DirectInkUpdateIsBlockedBeforeCom();
                 TextOnlyInsertStillUpdatesThePage();
+                PageAndOutlineSelectionMarkersAllowTextCursor();
                 ScopedInsertOmitsUnrelatedInkAndPageObjects();
                 ScopedInsertRejectsChangesOutsideTarget();
                 ScopedInsertIncludesOnlyNewDefinitions();
@@ -261,7 +262,7 @@ namespace Schnellbausteine.Tests
                 FailedScopedUpdateLeavesSourceUnchanged();
                 ExpirationSurfaceIsRemoved();
                 FeatureActionsRemainAvailableWithoutClock();
-                Console.WriteLine("35/35 OneNote-Client-Harness-Tests erfolgreich.");
+                Console.WriteLine("36/36 OneNote-Client-Harness-Tests erfolgreich.");
                 return 0;
             }
             catch (Exception exception)
@@ -892,6 +893,29 @@ namespace Schnellbausteine.Tests
             Equal(true, updated.Descendants(OneNoteXml.One + "T")
                 .Any(text => text.Value == "snippet"));
             OneNoteXml.ValidatePostInsertCaret(updated);
+        }
+
+        private static void PageAndOutlineSelectionMarkersAllowTextCursor()
+        {
+            XNamespace one = OneNoteXml.One;
+            XDocument page = Page();
+            XElement outline = page.Root.Element(one + "Outline");
+            page.Root.SetAttributeValue("selected", "partial");
+            outline.SetAttributeValue("selected", "partial");
+            outline.Element(one + "OEChildren").SetAttributeValue("selected", "partial");
+            outline.Descendants(one + "OE").Single().SetAttributeValue("selected", "partial");
+            var calls = new List<string>();
+            var application = new FakeApplication(calls);
+            using (var client = CreateClient(application, new FakeWindowActivator(calls)))
+            {
+                InsertSnippetOperation.Execute(
+                    client, page, new Snippet { Id = "text" }, delegate { return Fragment(); });
+            }
+            Equal("update,activate:123", string.Join(",", calls));
+            XDocument update = XDocument.Parse(application.UpdatedXml);
+            Equal("target-outline", (string)update.Root.Element(one + "Outline").Attribute("objectID"));
+            Equal(true, update.Descendants(one + "T").Any(text => text.Value == "snippet"));
+            OneNoteXml.ValidatePostInsertCaret(update);
         }
 
         private static void ScopedInsertOmitsUnrelatedInkAndPageObjects()

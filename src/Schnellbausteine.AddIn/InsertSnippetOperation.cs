@@ -47,7 +47,7 @@ namespace Schnellbausteine.AddIn
             {
                 throw new InvalidOperationException("Die Zielseite besitzt keine eindeutige Seiten-ID.");
             }
-            XElement[] targets = page.Descendants()
+            XElement[] targets = page.Root.Descendants()
                 .Where(element => element.Attributes("selected").Any(attribute =>
                     string.Equals(attribute.Value, "all", StringComparison.OrdinalIgnoreCase) ||
                     string.Equals(attribute.Value, "partial", StringComparison.OrdinalIgnoreCase) ||
