@@ -101,6 +101,58 @@ namespace Schnellbausteine.Core
             return selected[0].Value.Length > 0 && !ContainsSpecialMarkup(selected[0]);
         }
 
+        public static void ValidateSupportedSelection(XDocument page)
+        {
+            if (page == null) throw new ArgumentNullException("page");
+            if (page.Descendants().Where(element =>
+                element.Name == One + "InkDrawing" ||
+                element.Name == One + "InsertedFile").Any(element =>
+                IsSelected(element) ||
+                element.Descendants().Any(IsSelected) ||
+                element.Ancestors().Any(IsFullySelected)))
+            {
+                throw new InvalidOperationException(
+                    "Freihandzeichnungen und eingebettete Dateien können derzeit nicht " +
+                    "als Schnellbaustein gespeichert werden.");
+            }
+        }
+
+        public static void ValidateSupportedFragment(XDocument fragment)
+        {
+            if (fragment == null) throw new ArgumentNullException("fragment");
+            XElement content = fragment.Root == null
+                ? null : fragment.Root.Element(Snippet + "Content");
+            if (content == null || !content.Descendants().Any(element =>
+                    element.Name == One + "T" ||
+                    element.Name == One + "Image" ||
+                    element.Name == One + "Table") ||
+                content.Descendants().Any(element =>
+                    element.Name != One + "OE" &&
+                    element.Name != One + "OEChildren" &&
+                    element.Name != One + "T" &&
+                    element.Name != One + "List" &&
+                    element.Name != One + "Bullet" &&
+                    element.Name != One + "Number" &&
+                    element.Name != One + "Tag" &&
+                    element.Name != One + "Image" &&
+                    element.Name != One + "Size" &&
+                    element.Name != One + "Position" &&
+                    element.Name != One + "Data" &&
+                    element.Name != One + "OCRData" &&
+                    element.Name != One + "OCRText" &&
+                    element.Name != One + "OCRToken" &&
+                    element.Name != One + "Table" &&
+                    element.Name != One + "Columns" &&
+                    element.Name != One + "Column" &&
+                    element.Name != One + "Row" &&
+                    element.Name != One + "Cell"))
+            {
+                throw new InvalidOperationException(
+                    "Der Schnellbaustein enthält Freihandzeichnungen, Dateien oder " +
+                    "andere nicht unterstützte Inhalte.");
+            }
+        }
+
         public static XDocument ExtractSelection(XDocument page, Func<string, string> binaryResolver)
         {
             if (page == null) throw new ArgumentNullException("page");
@@ -115,8 +167,8 @@ namespace Schnellbausteine.Core
                 {
                     PruneUnselectedContent(clone, false);
                 }
-                RemoveTransientAttributes(clone);
                 ResolveBinaryData(clone, binaryResolver);
+                RemoveTransientAttributes(clone);
                 content.Add(clone);
             }
 
@@ -159,12 +211,19 @@ namespace Schnellbausteine.Core
 
             var snippet = new XElement(Snippet + "Snippet",
                 new XAttribute("version", "1"));
+            var geometry = new XElement(Snippet + "Geometry");
             double minimumWidth;
             if (TryDeriveMinimumWidth(capture.Outline, content, out minimumWidth))
             {
-                snippet.Add(new XElement(Snippet + "Geometry",
-                    new XAttribute("minWidth", FormatWidth(minimumWidth))));
+                geometry.SetAttributeValue("minWidth", FormatWidth(minimumWidth));
             }
+            bool relativeInkZ;
+            if (NormalizeInkPositions(content, out relativeInkZ))
+            {
+                geometry.SetAttributeValue("inkPositions", "relative");
+                if (relativeInkZ) geometry.SetAttributeValue("inkPositionZ", "relative");
+            }
+            if (geometry.HasAttributes) snippet.Add(geometry);
             snippet.Add(definitions, quickStyles, content);
             return new XDocument(snippet);
         }
@@ -182,7 +241,7 @@ namespace Schnellbausteine.Core
             {
                 List<XElement> effectiveMarkers = GetEffectiveCaptureMarkers(rawMarkers);
                 bool containsOtherContent = effectiveMarkers.Any(marker =>
-                    !selectedInk.Any(ink => IsWithin(marker, ink)));
+                    ContainsContentOutsideInk(marker, selectedInk));
                 return containsOtherContent
                     ? CreateMixedCaptureContext(rawMarkers, effectiveMarkers, selectedInk)
                     : CreateInkCaptureContext(rawMarkers, selectedInk);
@@ -238,7 +297,7 @@ namespace Schnellbausteine.Core
             if (table != null) ValidateTableSelectionMarkers(table, rawMarkers);
 
             List<XElement> contentMarkers = effectiveMarkers
-                .Where(marker => !selectedInk.Any(ink => IsWithin(marker, ink)))
+                .Where(marker => ContainsContentOutsideInk(marker, selectedInk))
                 .Where(marker => table == null || !IsWithin(marker, table))
                 .ToList();
             if (contentMarkers.Any(marker =>
@@ -251,7 +310,7 @@ namespace Schnellbausteine.Core
                 ? new List<XElement>()
                 : BuildContentCaptureRoots(contentMarkers);
             if (contentRoots.Any(root =>
-                selectedInk.Any(ink => IsWithin(ink, root)) ||
+                selectedInk.Any(ink => IsWithin(root, ink)) ||
                 table != null && IsWithin(table, root)))
             {
                 throw new InvalidOperationException(
@@ -262,14 +321,19 @@ namespace Schnellbausteine.Core
             foreach (XElement root in contentRoots)
             {
                 XElement clone = new XElement(root);
-                PruneUnselectedContent(clone, false);
+                bool selectedAncestor = root.Ancestors().Any(IsFullySelected);
+                if (selectedAncestor) clone.SetAttributeValue("selected", "all");
+                RemoveSelectedInk(clone);
+                PruneUnselectedContent(clone, selectedAncestor);
                 if (!clone.DescendantsAndSelf().Any(IsSelected) ||
                     !clone.DescendantsAndSelf().Any(IsContentElement))
                 {
                     throw new InvalidOperationException(
                         "Ein gemischter Inhaltsblock enthält keinen eindeutig ausgewählten Inhalt.");
                 }
-                items.Add(new MixedCaptureItem { Source = root, Root = clone });
+                XElement source = contentMarkers.FirstOrDefault(marker =>
+                    IsWithin(marker, root) || IsWithin(root, marker)) ?? root;
+                items.Add(new MixedCaptureItem { Source = source, Root = clone });
             }
             if (table != null)
             {
@@ -305,12 +369,15 @@ namespace Schnellbausteine.Core
         private static void ValidateSelectedInk(IList<XElement> selectedInk)
         {
             if (selectedInk.Count == 0 ||
-                selectedInk.Any(ink => !IsFullySelected(ink)))
+                selectedInk.Any(ink =>
+                    !IsFullySelected(ink) &&
+                    !ink.Ancestors().Any(IsFullySelected)))
             {
                 throw new InvalidOperationException(
                     "Die Freihandauswahl enthält keinen vollständig gelieferten InkDrawing-Binärblob.");
             }
-            if (selectedInk.Any(ink => ink.Ancestors().Any(IsFullySelected)))
+            if (selectedInk.Any(ink => ink.Ancestors().Any(ancestor =>
+                IsFullySelected(ancestor) && ancestor.Name != One + "OE")))
             {
                 throw new InvalidOperationException(
                     "Eine vollständig markierte übergeordnete Seitenstruktur ist für Freihand nicht eindeutig.");
@@ -341,10 +408,6 @@ namespace Schnellbausteine.Core
         private static XElement CreateInkRoot(XElement ink)
         {
             XElement clone = new XElement(ink);
-            foreach (XElement position in clone.DescendantsAndSelf(One + "Position").ToList())
-            {
-                position.Remove();
-            }
             return new XElement(One + "OE", clone);
         }
 
@@ -352,38 +415,51 @@ namespace Schnellbausteine.Core
             IList<XElement> rawMarkers,
             IList<XElement> structuralTables)
         {
-            if (structuralTables.Count != 1)
+            if (structuralTables.Any(table =>
+                table.Ancestors(One + "Table").Any()))
             {
                 throw new InvalidOperationException(
-                    "Eine Auswahl aus mehreren Tabellen kann nicht als Schnellbaustein gespeichert werden.");
+                    "Verschachtelte Tabellen können nicht gemeinsam als Schnellbaustein gespeichert werden.");
+            }
+            foreach (XElement table in structuralTables)
+            {
+                ValidateTableSelectionMarkers(table, rawMarkers);
             }
 
-            XElement table = structuralTables[0];
-            if (rawMarkers.Any(marker => !IsRelatedSelectionMarker(marker, table)))
+            List<XElement> markers = GetEffectiveCaptureMarkers(rawMarkers);
+            if (markers.Any(marker => marker.Name != One + "T" && IsPartial(marker)))
             {
                 throw new InvalidOperationException(
-                    "Tabellen und externe Inhalte können nicht gemeinsam als Schnellbaustein gespeichert werden.");
+                    "OneNote meldet nur einen unvollständigen Block ohne präzise Nachfahrmarkierung.");
             }
-            ValidateTableSelectionMarkers(table, rawMarkers);
-            foreach (XElement ancestor in table.Ancestors().Where(IsFullySelected))
+            List<XElement> roots = BuildContentCaptureRoots(markers)
+                .OrderBy(element => element, XNode.DocumentOrderComparer).ToList();
+            List<XElement> outlines = roots
+                .Select(root => root.Ancestors(One + "Outline").FirstOrDefault())
+                .Distinct().ToList();
+            if (outlines.Count != 1 || outlines[0] == null)
+                throw new InvalidOperationException("Die Auswahl überspannt mehrere oder unbekannte Outlines.");
+
+            var captured = new List<XElement>();
+            foreach (XElement root in roots)
             {
-                if (ancestor.Descendants().Any(element =>
-                    !ReferenceEquals(element, table) &&
-                    element.Name != One + "Table" &&
-                    !element.Ancestors().Any(parent => ReferenceEquals(parent, table)) &&
-                    IsContentElement(element)))
+                XElement clone = new XElement(root);
+                List<XElement> originals = root.DescendantsAndSelf().ToList();
+                List<XElement> copies = clone.DescendantsAndSelf().ToList();
+                for (int i = 0; i < originals.Count; i++)
                 {
-                    throw new InvalidOperationException(
-                        "Die Auswahl enthält neben der Tabelle weitere Inhalte.");
+                    if (!structuralTables.Contains(originals[i])) continue;
+                    XElement table = ExtractSelectedTableRectangle(originals[i]);
+                    table.SetAttributeValue("selected", "all");
+                    copies[i].ReplaceWith(table);
                 }
+                PruneUnselectedContent(clone, root.Ancestors().Any(IsFullySelected));
+                captured.Add(clone);
             }
-
-            XElement compactTable = ExtractSelectedTableRectangle(table);
-            XElement outline = table.Ancestors(One + "Outline").FirstOrDefault();
             return new CaptureContext
             {
-                Roots = new List<XElement> { new XElement(One + "OE", compactTable) },
-                Outline = outline,
+                Roots = captured,
+                Outline = outlines[0],
                 PruneRoots = false
             };
         }
@@ -394,6 +470,7 @@ namespace Schnellbausteine.Core
         {
             List<XElement> selectedCells = table.Descendants(One + "Cell")
                 .Where(cell =>
+                    table.AncestorsAndSelf().Any(IsFullySelected) ||
                     IsFullySelected(cell) ||
                     cell.Ancestors().Any(ancestor =>
                         ReferenceEquals(ancestor, table) && IsFullySelected(ancestor) ||
@@ -410,7 +487,7 @@ namespace Schnellbausteine.Core
 
         private static XElement ExtractSelectedTableRectangle(XElement table)
         {
-            if (IsFullySelected(table)) return new XElement(table);
+            if (table.AncestorsAndSelf().Any(IsFullySelected)) return new XElement(table);
 
             List<XElement> rows = table.Elements(One + "Row").ToList();
             if (rows.Count == 0)
@@ -553,6 +630,18 @@ namespace Schnellbausteine.Core
                     : marker.Ancestors(One + "OE").FirstOrDefault();
                 if (candidate == null)
                 {
+                    if (marker.Name == One + "Title" ||
+                        marker.Name == One + "Outline" ||
+                        marker.Name == One + "OEChildren")
+                    {
+                        int rootCount = roots.Count;
+                        foreach (XElement outlineElement in marker.Descendants(One + "OE"))
+                        {
+                            AddCaptureRoot(roots, outlineElement);
+                        }
+                        if (roots.Count > rootCount) continue;
+                    }
+
                     throw new InvalidOperationException(
                         "Die Auswahl enthält einen Inhalt ohne eindeutige OE-Wurzel.");
                 }
@@ -571,6 +660,27 @@ namespace Schnellbausteine.Core
                     "Die OneNote-Auswahl enthält keinen speicherbaren Inhalt.");
             }
             return roots;
+        }
+
+        private static bool ContainsContentOutsideInk(
+            XElement marker,
+            IList<XElement> selectedInk)
+        {
+            return marker.DescendantsAndSelf().Any(element =>
+                IsContentElement(element) &&
+                !selectedInk.Any(ink => IsWithin(element, ink)));
+        }
+
+        private static void RemoveSelectedInk(XElement content)
+        {
+            foreach (XElement ink in content.DescendantsAndSelf(One + "InkDrawing")
+                .Where(element =>
+                    IsSelected(element) ||
+                    element.Ancestors().Any(IsFullySelected))
+                .ToList())
+            {
+                ink.Remove();
+            }
         }
 
         private static void AddCaptureRoot(ICollection<XElement> roots, XElement candidate)
@@ -670,6 +780,7 @@ namespace Schnellbausteine.Core
             }
 
             foreach (XElement element in incoming) RemoveTransientAttributes(element);
+            RebaseInkPositions(incoming, selection.Outline, fragment);
             MergeTagDefinitions(page, fragment, incoming);
             MergeQuickStyleDefinitions(page, fragment, incoming);
             ClearSelection(page);
@@ -1122,6 +1233,13 @@ namespace Schnellbausteine.Core
             }
 
             bool keepPrefix = HasParagraphContent(paragraph);
+            if (!keepPrefix && !HasParagraphContent(suffix) &&
+                paragraph.Elements(One + "Tag").Any() &&
+                markers.All(marker => marker.Name == One + "T" && marker.Value.Length == 0))
+            {
+                paragraph.Add(new XElement(One + "T", new XCData(string.Empty)));
+                keepPrefix = true;
+            }
             if (keepPrefix)
             {
                 paragraph.AddAfterSelf(incoming.Cast<object>().ToArray());
@@ -1398,6 +1516,153 @@ namespace Schnellbausteine.Core
                 IsPositiveFinite(result);
         }
 
+        private static bool NormalizeInkPositions(XElement content, out bool hasZ)
+        {
+            hasZ = false;
+            List<XElement> inkDrawings = content.DescendantsAndSelf(One + "InkDrawing").ToList();
+            if (inkDrawings.Count == 0) return false;
+
+            var positions = new List<Tuple<XElement, double, double, double>>();
+            bool missingPosition = false;
+            foreach (XElement ink in inkDrawings)
+            {
+                XElement position = ink.Element(One + "Position");
+                double x;
+                double y;
+                double z = 0;
+                if (position == null)
+                {
+                    missingPosition = true;
+                    continue;
+                }
+                if (!TryReadCoordinate((string)position.Attribute("x"), out x) ||
+                    !TryReadCoordinate((string)position.Attribute("y"), out y))
+                {
+                    throw new InvalidOperationException(
+                        "Die Freihandauswahl enthält eine ungültige InkDrawing-Position.");
+                }
+                string zValue = (string)position.Attribute("z");
+                bool currentHasZ = zValue != null;
+                if (positions.Count > 0 && currentHasZ != hasZ)
+                {
+                    throw new InvalidOperationException(
+                        "Die Freihandauswahl enthält unvollständige InkDrawing-Positionen.");
+                }
+                if (positions.Count == 0) hasZ = currentHasZ;
+                if (currentHasZ && !TryReadCoordinate(zValue, out z))
+                {
+                    throw new InvalidOperationException(
+                        "Die Freihandauswahl enthält eine ungültige InkDrawing-Position.");
+                }
+                positions.Add(Tuple.Create(position, x, y, z));
+            }
+
+            if (positions.Count == 0) return false;
+            if (missingPosition)
+            {
+                throw new InvalidOperationException(
+                    "Die Freihandauswahl enthält InkDrawing-Objekte ohne eindeutige Position.");
+            }
+            if (positions.Count != inkDrawings.Count)
+            {
+                throw new InvalidOperationException(
+                    "Die Freihandauswahl enthält InkDrawing-Objekte ohne eindeutige Position.");
+            }
+
+            double originX = positions.Min(position => position.Item2);
+            double originY = positions.Min(position => position.Item3);
+            double originZ = hasZ ? positions.Min(position => position.Item4) : 0;
+            foreach (Tuple<XElement, double, double, double> position in positions)
+            {
+                position.Item1.SetAttributeValue("x", FormatWidth(position.Item2 - originX));
+                position.Item1.SetAttributeValue("y", FormatWidth(position.Item3 - originY));
+                if (hasZ)
+                {
+                    position.Item1.SetAttributeValue("z", FormatWidth(position.Item4 - originZ));
+                }
+            }
+            return true;
+        }
+
+        private static void RebaseInkPositions(
+            IList<XElement> roots,
+            XElement targetOutline,
+            XDocument fragment)
+        {
+            XElement geometry = fragment.Root.Element(Snippet + "Geometry");
+            if (geometry == null ||
+                !string.Equals(
+                    (string)geometry.Attribute("inkPositions"),
+                    "relative",
+                    StringComparison.Ordinal))
+            {
+                return;
+            }
+
+            XElement targetPosition = targetOutline == null
+                ? null
+                : targetOutline.Element(One + "Position");
+            double targetX;
+            double targetY;
+            double targetZ = 0;
+            if (targetPosition == null ||
+                !TryReadCoordinate((string)targetPosition.Attribute("x"), out targetX) ||
+                !TryReadCoordinate((string)targetPosition.Attribute("y"), out targetY))
+            {
+                throw new InvalidOperationException(
+                    "Die Einfügeposition für die Freihandauswahl konnte nicht ermittelt werden.");
+            }
+            bool rebaseZ = string.Equals(
+                (string)geometry.Attribute("inkPositionZ"),
+                "relative",
+                StringComparison.Ordinal);
+            if (rebaseZ &&
+                !TryReadCoordinate((string)targetPosition.Attribute("z"), out targetZ))
+            {
+                throw new InvalidOperationException(
+                    "Die räumliche Einfügeposition für die Freihandauswahl konnte nicht ermittelt werden.");
+            }
+
+            foreach (XElement ink in roots.SelectMany(root =>
+                root.DescendantsAndSelf(One + "InkDrawing")))
+            {
+                XElement position = ink.Element(One + "Position");
+                double x;
+                double y;
+                if (position == null ||
+                    !TryReadCoordinate((string)position.Attribute("x"), out x) ||
+                    !TryReadCoordinate((string)position.Attribute("y"), out y))
+                {
+                    throw new InvalidOperationException(
+                        "Der gespeicherte Schnellbaustein enthält eine ungültige InkDrawing-Position.");
+                }
+
+                position.SetAttributeValue("x", FormatWidth(targetX + x));
+                position.SetAttributeValue("y", FormatWidth(targetY + y));
+                if (rebaseZ)
+                {
+                    double z;
+                    if (!TryReadCoordinate((string)position.Attribute("z"), out z))
+                    {
+                        throw new InvalidOperationException(
+                            "Der gespeicherte Schnellbaustein enthält eine ungültige InkDrawing-Position.");
+                    }
+                    position.SetAttributeValue("z", FormatWidth(targetZ + z));
+                }
+            }
+        }
+
+        private static bool TryReadCoordinate(string value, out double result)
+        {
+            return double.TryParse(
+                    value,
+                    NumberStyles.Float,
+                    CultureInfo.InvariantCulture,
+                    out result) &&
+                !double.IsNaN(result) &&
+                !double.IsInfinity(result);
+        }
+
         private static bool IsPositiveFinite(double value)
         {
             return value > 0 && !double.IsNaN(value) && !double.IsInfinity(value);
@@ -1452,20 +1717,38 @@ namespace Schnellbausteine.Core
             Func<string, string> binaryResolver,
             string description)
         {
+            List<XElement> callbacks = element.Elements(One + "CallbackID").ToList();
+            if (callbacks.Count > 1)
+            {
+                throw new InvalidOperationException(description + " besitzt mehrere Binärdatenreferenzen.");
+            }
+            XElement callbackElement = callbacks.SingleOrDefault();
             XElement dataElement = element.Element(One + "Data");
             if (dataElement != null && !string.IsNullOrWhiteSpace(dataElement.Value))
             {
                 XAttribute existingCallback = element.Attribute("callbackID");
                 if (existingCallback != null) existingCallback.Remove();
+                if (callbackElement != null) callbackElement.Remove();
                 return;
             }
-            if (dataElement != null) dataElement.Remove();
 
             string callback = (string)element.Attribute("callbackID");
+            string childCallback = callbackElement == null
+                ? null : (string)callbackElement.Attribute("callbackID");
+            if (!string.IsNullOrWhiteSpace(callback) && !string.IsNullOrWhiteSpace(childCallback) &&
+                callback != childCallback)
+            {
+                throw new InvalidOperationException(description + " besitzt widersprüchliche Binärdatenreferenzen.");
+            }
+            if (string.IsNullOrWhiteSpace(callback)) callback = childCallback;
+            if (string.IsNullOrWhiteSpace(callback) && element.Name == One + "InkDrawing")
+            {
+                callback = (string)element.Attribute("objectID");
+            }
             if (string.IsNullOrWhiteSpace(callback))
             {
                 throw new InvalidOperationException(
-                    description + " enthält weder eigenständige Data noch callbackID.");
+                    description + " enthält weder eigenständige Data noch eine Binärdatenreferenz.");
             }
             if (binaryResolver == null)
             {
@@ -1478,8 +1761,25 @@ namespace Schnellbausteine.Core
                 throw new InvalidOperationException(
                     "OneNote lieferte keine Binärdaten für " + description + " " + callback + ".");
             }
-            element.Add(new XElement(One + "Data", data));
-            element.Attribute("callbackID").Remove();
+            var resolvedData = new XElement(One + "Data", data);
+            if (callbackElement != null)
+            {
+                callbackElement.ReplaceWith(resolvedData);
+                if (dataElement != null) dataElement.Remove();
+            }
+            else if (dataElement != null)
+            {
+                dataElement.ReplaceWith(resolvedData);
+            }
+            else
+            {
+                XElement trailingImageData = element.Elements().FirstOrDefault(child =>
+                    child.Name == One + "OCRData" || child.Name == One + "Preview");
+                if (trailingImageData != null) trailingImageData.AddBeforeSelf(resolvedData);
+                else element.Add(resolvedData);
+            }
+            XAttribute callbackAttribute = element.Attribute("callbackID");
+            if (callbackAttribute != null) callbackAttribute.Remove();
         }
 
         private static void PruneUnselectedContent(XElement element, bool selectedAncestor)

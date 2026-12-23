@@ -15,6 +15,7 @@ namespace Schnellbausteine.Tests
         private static readonly List<Action> Tests = new List<Action>
         {
             RepositoryCrudAndSorting,
+            RepeatedRenameSurvivesRepositoryReloads,
             RepositoryRejectsConflicts,
             AtomicFileReplacesContent,
             SelectionExtractsRichContentAndDependencies,
@@ -24,16 +25,31 @@ namespace Schnellbausteine.Tests
             CompleteRowsAreCapturedCompactly,
             CompleteColumnsAreCapturedCompactly,
             RectangularCellsRoundTripAtTextAnchor,
+            MultipleTablesAndTextRoundTrip,
             InvalidTableSelectionsAreRejected,
+            SelectedInkIsRejectedBeforeCapture,
+            FullySelectedInkAncestorIsRejected,
+            UnselectedInkDoesNotBlockTextCapture,
+            SupportedRichSelectionsAreAllowed,
+            SupportedFragmentRejectsOtherContent,
             InlineInkDataIsCapturedLosslessly,
             InkCallbackIsMaterializedAndMetadataRemoved,
+            SelectionOnlyCaptureLoadsOnlySelectedBinaryObjects,
+            ImageCallbackElementIsMaterializedInPlace,
+            ImageCallbackConflictsAreRejected,
+            InkPayloadAndRelativePositionsRoundTrip,
+            PartiallyPositionedInkGroupIsRejected,
+            RelativeInkRequiresTargetPosition,
             InvalidInkBinaryDataIsRejected,
             TopLevelInkRoundTripsAtCellAnchor,
             MixedInkAndTextPreserveOrderAndRoundTrip,
+            MixedInkAndTextInOneOutlineRoundTrips,
+            MixedInkAndTextUnderSelectedTitleIsCaptured,
             MixedInkAndImageMaterializesBinary,
             MixedInkAndTablePreservesCompactStructure,
             MixedTopLevelAndNestedInkRootsAreOrdered,
             MultipleInkDrawingsPreserveOrder,
+            FullySelectedInkGroupPreservesRelativeDrawingPositions,
             AmbiguousMixedInkSelectionsAreRejected,
             SelectionStoresOutlineMinimumWidth,
             SelectionFallsBackToTableAndImageWidths,
@@ -102,6 +118,79 @@ namespace Schnellbausteine.Tests
             return failed == 0 ? 0 : 1;
         }
 
+        private static void SelectedInkIsRejectedBeforeCapture()
+        {
+            foreach (string marker in new[] {
+                "<one:InkDrawing selected=\"all\"/>",
+                "<one:InkDrawing selected=\"partial\"/>",
+                "<one:InkDrawing><one:Data selected=\"all\"/></one:InkDrawing>" })
+            {
+                XDocument page = Page("<one:Outline><one:OEChildren><one:OE>" +
+                    "<one:T selected=\"all\">Text</one:T>" + marker +
+                    "</one:OE></one:OEChildren></one:Outline>");
+                Throws<InvalidOperationException>(() => OneNoteXml.ValidateSupportedSelection(page));
+            }
+        }
+
+        private static void FullySelectedInkAncestorIsRejected()
+        {
+            XDocument page = Page("<one:Outline><one:OEChildren><one:OE selected=\"all\">" +
+                "<one:T>Text</one:T><one:InkDrawing/></one:OE></one:OEChildren></one:Outline>");
+            Throws<InvalidOperationException>(() => OneNoteXml.ValidateSupportedSelection(page));
+        }
+
+        private static void UnselectedInkDoesNotBlockTextCapture()
+        {
+            XDocument page = Page("<one:Outline><one:OEChildren><one:OE selected=\"partial\">" +
+                "<one:T selected=\"all\">Text</one:T><one:InkDrawing/>" +
+                "</one:OE></one:OEChildren></one:Outline>");
+            OneNoteXml.ValidateSupportedSelection(page);
+            XDocument fragment = OneNoteXml.ExtractSelection(page, null);
+            Equal(false, fragment.Descendants(OneNoteXml.One + "InkDrawing").Any());
+            Equal("Text", fragment.Descendants(OneNoteXml.One + "T").Single().Value);
+        }
+
+        private static void SupportedRichSelectionsAreAllowed()
+        {
+            foreach (string element in new[] { "Image", "Table" })
+            {
+                XDocument page = Page("<one:Outline><one:OEChildren><one:OE>" +
+                    "<one:" + element + " selected=\"all\"/>" +
+                    "</one:OE></one:OEChildren></one:Outline>");
+                OneNoteXml.ValidateSupportedSelection(page);
+            }
+            XDocument tableText = Page("<one:Outline><one:OEChildren><one:OE><one:Table>" +
+                "<one:Row><one:Cell><one:OEChildren><one:OE><one:T selected=\"all\">Text</one:T>" +
+                "</one:OE></one:OEChildren></one:Cell></one:Row></one:Table></one:OE>" +
+                "</one:OEChildren></one:Outline>");
+            OneNoteXml.ValidateSupportedSelection(tableText);
+            XDocument file = Page("<one:Outline><one:OEChildren><one:OE>" +
+                "<one:InsertedFile selected=\"all\"/></one:OE></one:OEChildren></one:Outline>");
+            Throws<InvalidOperationException>(() => OneNoteXml.ValidateSupportedSelection(file));
+        }
+
+        private static void SupportedFragmentRejectsOtherContent()
+        {
+            OneNoteXml.ValidateSupportedFragment(Fragment(
+                "<one:OE><one:List><one:Bullet/></one:List><one:T>Text</one:T></one:OE>"));
+            OneNoteXml.ValidateSupportedFragment(Fragment(
+                "<one:OE><one:Image><one:Size width=\"10\" height=\"10\"/>" +
+                "<one:Data>AQID</one:Data><one:OCRData><one:OCRText>text</one:OCRText>" +
+                "<one:OCRToken/></one:OCRData></one:Image></one:OE>"));
+            OneNoteXml.ValidateSupportedFragment(Fragment(
+                "<one:OE><one:Table><one:Columns><one:Column/></one:Columns>" +
+                "<one:Row><one:Cell><one:OEChildren><one:OE><one:T>Text</one:T>" +
+                "</one:OE></one:OEChildren></one:Cell></one:Row></one:Table></one:OE>"));
+            foreach (string content in new[] {
+                "<one:InkDrawing/>", "<one:InsertedFile/>", "<one:UnknownFutureObject/>" })
+            {
+                XDocument fragment = Fragment("<one:OE><one:T>Text</one:T>" + content + "</one:OE>");
+                Throws<InvalidOperationException>(() => OneNoteXml.ValidateSupportedFragment(fragment));
+            }
+            Throws<InvalidOperationException>(() =>
+                OneNoteXml.ValidateSupportedFragment(Fragment("<one:OE/>")));
+        }
+
         private static void RepositoryCrudAndSorting()
         {
             WithTemporaryDirectory(path =>
@@ -131,6 +220,29 @@ namespace Schnellbausteine.Tests
             });
         }
 
+        private static void RepeatedRenameSurvivesRepositoryReloads()
+        {
+            WithTemporaryDirectory(path =>
+            {
+                var repository = new SnippetRepository(path);
+                Snippet saved = repository.Save(
+                    "Start",
+                    Fragment("<one:OE><one:T><![CDATA[bleibt erhalten]]></one:T></one:OE>"),
+                    false);
+
+                foreach (string name in new[] { "Erster Name", "Zweiter Name", "Dritter Name" })
+                {
+                    repository.Rename(saved.Id, name);
+                    SnippetRepository reloaded = new SnippetRepository(path);
+                    Snippet current = reloaded.GetAll().Single();
+                    Equal(saved.Id, current.Id);
+                    Equal(name, current.Name);
+                    Equal("bleibt erhalten",
+                        reloaded.LoadFragment(saved.Id).Descendants(OneNoteXml.One + "T").Single().Value);
+                }
+            });
+        }
+
         private static void AtomicFileReplacesContent()
         {
             WithTemporaryDirectory(path =>
@@ -150,6 +262,8 @@ namespace Schnellbausteine.Tests
                 "<one:Outline><one:OEChildren><one:OE objectID=\"old\"><one:Tag index=\"2\"/>" +
                 "<one:Image callbackID=\"image1\" selected=\"all\"/></one:OE></one:OEChildren></one:Outline>");
             XDocument snippet = OneNoteXml.ExtractSelection(page, callback => callback == "image1" ? "BASE64" : null);
+            OneNoteXml.ValidateSupportedSelection(page);
+            OneNoteXml.ValidateSupportedFragment(snippet);
             Equal("BASE64", snippet.Descendants(OneNoteXml.One + "Data").Single().Value);
             Equal("2", (string)snippet.Descendants(OneNoteXml.One + "TagDef").Single().Attribute("index"));
             Assert(!snippet.Root.DescendantsAndSelf().Attributes("objectID").Any(), "objectID wurde nicht entfernt.");
@@ -205,6 +319,8 @@ namespace Schnellbausteine.Tests
                 "</one:Table></one:OE></one:OEChildren></one:Outline>");
 
             XDocument snippet = OneNoteXml.ExtractSelection(page, null);
+            OneNoteXml.ValidateSupportedSelection(page);
+            OneNoteXml.ValidateSupportedFragment(snippet);
 
             XElement table = snippet.Descendants(OneNoteXml.One + "Table").Single();
             Equal("grid", (string)table.Attribute("style"));
@@ -305,26 +421,14 @@ namespace Schnellbausteine.Tests
                 .SetAttributeValue("selected", "all");
             Throws<InvalidOperationException>(() =>
                 OneNoteXml.ExtractSelection(nonRectangular, null));
-
-            XDocument mixed = TableSelectionPage(
-                " selected=\"partial\"",
-                " selected=\"partial\"",
-                " selected=\"all\"",
-                " selected=\"all\"");
-            mixed.Descendants(OneNoteXml.One + "OE").First()
-                .AddBeforeSelf(new XElement(OneNoteXml.One + "OE",
-                    new XElement(OneNoteXml.One + "T",
-                        new XAttribute("selected", "all"),
-                        new XCData("extern"))));
-            Throws<InvalidOperationException>(() => OneNoteXml.ExtractSelection(mixed, null));
-
-            XDocument multi = Page(
-                "<one:Outline><one:OEChildren><one:OE><one:Table selected=\"all\">" +
-                TableColumns() + TableRows(string.Empty) + "</one:Table></one:OE>" +
-                "<one:OE><one:Table selected=\"all\">" +
-                TableColumns() + TableRows(string.Empty) + "</one:Table></one:OE>" +
-                "</one:OEChildren></one:Outline>");
-            Throws<InvalidOperationException>(() => OneNoteXml.ExtractSelection(multi, null));
+            XDocument mixedNonRectangular = new XDocument(nonRectangular);
+            mixedNonRectangular.Descendants(OneNoteXml.One + "OEChildren").First()
+                .AddFirst(new XElement(OneNoteXml.One + "OE",
+                    XElement.Parse(
+                        "<one:Table xmlns:one=\"" + OneNoteXml.One + "\" selected=\"all\">" +
+                        TableColumns() + TableRows(string.Empty) + "</one:Table>")));
+            Throws<InvalidOperationException>(() =>
+                OneNoteXml.ExtractSelection(mixedNonRectangular, null));
 
             XDocument extraPartialContent = TableSelectionPage(
                 " selected=\"partial\"",
@@ -336,6 +440,71 @@ namespace Schnellbausteine.Tests
                 .SetAttributeValue("selected", "all");
             Throws<InvalidOperationException>(() =>
                 OneNoteXml.ExtractSelection(extraPartialContent, null));
+
+            XDocument differentOutlines = Page(
+                "<one:Outline><one:OEChildren><one:OE><one:Table selected=\"all\">" +
+                TableColumns() + TableRows(string.Empty) + "</one:Table></one:OE></one:OEChildren></one:Outline>" +
+                "<one:Outline><one:OEChildren><one:OE><one:Table selected=\"all\">" +
+                TableColumns() + TableRows(string.Empty) + "</one:Table></one:OE></one:OEChildren></one:Outline>");
+            Throws<InvalidOperationException>(() => OneNoteXml.ExtractSelection(differentOutlines, null));
+
+            XDocument nested = Page(
+                "<one:Outline><one:OEChildren><one:OE><one:Table selected=\"all\">" +
+                TableColumns() + TableRows(string.Empty) + "</one:Table></one:OE></one:OEChildren></one:Outline>");
+            nested.Descendants(OneNoteXml.One + "Cell").First()
+                .Descendants(OneNoteXml.One + "OE").First()
+                .Add(new XElement(OneNoteXml.One + "Table"));
+            Throws<InvalidOperationException>(() => OneNoteXml.ExtractSelection(nested, null));
+        }
+
+        private static void MultipleTablesAndTextRoundTrip()
+        {
+            XNamespace one = OneNoteXml.One;
+            XDocument source = Page(
+                "<one:Outline selected=\"partial\"><one:OEChildren selected=\"partial\">" +
+                "<one:OE selected=\"all\"><one:Table>" + TableColumns() + TableRows(string.Empty) +
+                "</one:Table></one:OE>" +
+                "<one:OE selected=\"partial\"><one:T selected=\"all\"><![CDATA[between]]></one:T>" +
+                "<one:T><![CDATA[unselected]]></one:T></one:OE>" +
+                "<one:OE selected=\"partial\"><one:Table selected=\"partial\">" + TableColumns() +
+                "<one:Row selected=\"partial\">" +
+                TableCell("hidden", string.Empty) +
+                TableCellWithImage("selected image", " selected=\"all\"") +
+                TableCell("selected cell", " selected=\"all\"") +
+                "</one:Row></one:Table></one:OE>" +
+                "<one:OE><one:T><![CDATA[not selected]]></one:T></one:OE>" +
+                "</one:OEChildren></one:Outline>");
+            string original = source.ToString();
+            OneNoteXml.ValidateSupportedSelection(source);
+            XDocument snippet = OneNoteXml.ExtractSelection(source,
+                callback => callback == "cell-image" ? "AQID" : null);
+            OneNoteXml.ValidateSupportedFragment(snippet);
+
+            Equal(original, source.ToString());
+            XElement[] roots = snippet.Root.Element(OneNoteXml.Snippet + "Content").Elements().ToArray();
+            Equal(3, roots.Length);
+            Equal(true, roots[0].Element(one + "Table") != null);
+            Equal("between", roots[1].Element(one + "T").Value);
+            Equal(true, roots[2].Element(one + "Table") != null);
+            Equal(2, roots[2].Descendants(one + "Column").Count());
+            Equal("0,1", string.Join(",", roots[2].Descendants(one + "Column")
+                .Select(column => (string)column.Attribute("index"))));
+            Equal("AQID", roots[2].Descendants(one + "Data").Single().Value);
+            Equal(false, snippet.ToString().Contains("unselected"));
+            Equal(false, snippet.ToString().Contains("hidden"));
+            Equal(false, snippet.ToString().Contains("not selected"));
+
+            XDocument target = Page(
+                "<one:Outline><one:OEChildren><one:OE><one:T selected=\"all\"><![CDATA[]]></one:T>" +
+                "</one:OE></one:OEChildren></one:Outline>");
+            OneNoteXml.InsertAtSelection(target, snippet);
+            XElement[] inserted = target.Descendants(one + "OEChildren").First()
+                .Elements(one + "OE").Take(3).ToArray();
+            Equal(true, inserted[0].Element(one + "Table") != null);
+            Equal("between", inserted[1].Element(one + "T").Value);
+            Equal(true, inserted[2].Element(one + "Table") != null);
+            Equal("AQID", inserted[2].Descendants(one + "Data").Single().Value);
+            AssertSinglePostInsertCaret(target);
         }
 
         private static void InlineInkDataIsCapturedLosslessly()
@@ -379,8 +548,164 @@ namespace Schnellbausteine.Tests
             Equal("opaque-base64", ink.Element(OneNoteXml.One + "Data").Value);
             Assert(ink.Attribute("callbackID") == null, "callbackID wurde persistiert.");
             Assert(ink.Element(OneNoteXml.One + "File") == null, "Externer Ink-Dateipfad wurde persistiert.");
-            Assert(ink.Element(OneNoteXml.One + "Position") == null, "Seitenposition wurde persistiert.");
+            Equal("0", (string)ink.Element(OneNoteXml.One + "Position").Attribute("x"));
+            Equal("0", (string)ink.Element(OneNoteXml.One + "Position").Attribute("y"));
+            Equal("0", (string)ink.Element(OneNoteXml.One + "Position").Attribute("z"));
             Assert(!ink.Attributes("lastModifiedTime").Any(), "lastModifiedTime wurde persistiert.");
+        }
+
+        private static void SelectionOnlyCaptureLoadsOnlySelectedBinaryObjects()
+        {
+            XDocument page = Page(
+                "<one:Outline><one:OEChildren><one:OE>" +
+                "<one:Image selected=\"all\" callbackID=\"selected-image\"/>" +
+                "<one:Image callbackID=\"unselected-image\"/>" +
+                "</one:OE></one:OEChildren></one:Outline>" +
+                "<one:InkDrawing selected=\"all\" objectID=\"selected-ink\">" +
+                "<one:Position x=\"20\" y=\"30\"/><one:Size width=\"40\" height=\"50\"/>" +
+                "</one:InkDrawing>" +
+                "<one:InkDrawing objectID=\"unselected-ink\"/>");
+            string original = page.ToString();
+            var calls = new List<string>();
+            XDocument fragment = OneNoteXml.ExtractSelection(page, reference =>
+            {
+                calls.Add(reference);
+                if (reference == "selected-image") return "AQID";
+                if (reference == "selected-ink") return "BAUG";
+                throw new InvalidOperationException("Unselected binary object was requested.");
+            });
+            Equal("selected-image,selected-ink", string.Join(",", calls));
+            Equal("AQID", fragment.Descendants(OneNoteXml.One + "Image")
+                .Single().Element(OneNoteXml.One + "Data").Value);
+            Equal("BAUG", fragment.Descendants(OneNoteXml.One + "InkDrawing")
+                .Single().Element(OneNoteXml.One + "Data").Value);
+            Assert(!fragment.Descendants().Attributes("objectID").Any(),
+                "Seitenbezogene Objekt-IDs wurden persistiert.");
+            Assert(!fragment.Descendants().Attributes("callbackID").Any(),
+                "Seitenbezogene Callback-IDs wurden persistiert.");
+            Equal(original, page.ToString());
+            Throws<InvalidOperationException>(() =>
+                OneNoteXml.ExtractSelection(page, reference => string.Empty));
+        }
+
+        private static void ImageCallbackElementIsMaterializedInPlace()
+        {
+            foreach (bool withText in new[] { false, true })
+            {
+                string text = withText
+                    ? "<one:OE selected=\"partial\"><one:T selected=\"all\"><![CDATA[Text]]></one:T></one:OE>"
+                    : "";
+                XDocument page = Page("<one:Outline selected=\"partial\"><one:OEChildren selected=\"partial\">" + text +
+                    "<one:OE selected=\"partial\"><one:Image selected=\"all\"><one:Size width=\"10\" height=\"20\"/>" +
+                    "<one:CallbackID callbackID=\"image-ref\"/><one:OCRData><one:OCRText>ocr</one:OCRText>" +
+                    "<one:OCRToken startPos=\"0\"/></one:OCRData></one:Image></one:OE>" +
+                    "</one:OEChildren></one:Outline>");
+                page.Root.SetAttributeValue("selected", "partial");
+                string original = page.ToString();
+                var calls = new List<string>();
+                XDocument fragment = OneNoteXml.ExtractSelection(page, reference =>
+                {
+                    calls.Add(reference);
+                    return "AQID";
+                });
+                OneNoteXml.ValidateSupportedFragment(fragment);
+                XElement image = fragment.Descendants(OneNoteXml.One + "Image").Single();
+                Equal("image-ref", string.Join(",", calls));
+                Equal("Size,Data,OCRData", string.Join(",", image.Elements().Select(e => e.Name.LocalName)));
+                Equal("AQID", image.Element(OneNoteXml.One + "Data").Value);
+                Equal(withText, fragment.Descendants(OneNoteXml.One + "T").Any());
+                Equal(original, page.ToString());
+            }
+        }
+
+        private static void ImageCallbackConflictsAreRejected()
+        {
+            XDocument page = Page("<one:Outline><one:OEChildren><one:OE selected=\"all\">" +
+                "<one:Image callbackID=\"first\"><one:CallbackID callbackID=\"second\"/>" +
+                "</one:Image></one:OE></one:OEChildren></one:Outline>");
+            Throws<InvalidOperationException>(delegate
+            {
+                OneNoteXml.ExtractSelection(page, reference => "AQID");
+            });
+        }
+
+        private static void InkPayloadAndRelativePositionsRoundTrip()
+        {
+            XDocument source = Page(
+                "<one:InkDrawing selected=\"all\" inkOrigin=\"13,17\">" +
+                "<one:Position x=\"120\" y=\"260\" z=\"4\"/>" +
+                "<one:Size width=\"90\" height=\"50\"/>" +
+                "<one:ShapeInfo type=\"0\"/>" +
+                "<one:Data>AQIDBAUG</one:Data>" +
+                "</one:InkDrawing>" +
+                "<one:InkDrawing selected=\"all\" inkOrigin=\"29,31\">" +
+                "<one:Position x=\"155\" y=\"310\" z=\"5\"/>" +
+                "<one:Size width=\"45\" height=\"25\"/>" +
+                "<one:ShapeInfo type=\"1\"/>" +
+                "<one:Data>BwgJCgsM</one:Data>" +
+                "</one:InkDrawing>");
+
+            XDocument snippet = OneNoteXml.ExtractSelection(source, null);
+            XElement[] savedInk = snippet.Descendants(OneNoteXml.One + "InkDrawing").ToArray();
+            Equal("0,0|35,50", string.Join("|", savedInk.Select(ink =>
+                (string)ink.Element(OneNoteXml.One + "Position").Attribute("x") + "," +
+                (string)ink.Element(OneNoteXml.One + "Position").Attribute("y"))));
+            Equal("13,17|29,31", string.Join("|",
+                savedInk.Select(ink => (string)ink.Attribute("inkOrigin"))));
+            Equal("AQIDBAUG,BwgJCgsM", string.Join(",",
+                savedInk.Select(ink => ink.Element(OneNoteXml.One + "Data").Value)));
+            Equal("0,1", string.Join(",",
+                savedInk.Select(ink => (string)ink.Element(OneNoteXml.One + "ShapeInfo").Attribute("type"))));
+            Assert(snippet.Root.Element(OneNoteXml.Snippet + "Geometry")
+                .Attribute("inkPositions") != null, "Relativer Ink-Anker fehlt.");
+
+            XDocument target = Page(
+                "<one:Outline><one:Position x=\"500\" y=\"700\" z=\"0\"/>" +
+                "<one:Size width=\"300\" height=\"100\"/><one:OEChildren><one:OE>" +
+                "<one:T selected=\"all\"><![CDATA[]]></one:T>" +
+                "</one:OE></one:OEChildren></one:Outline>");
+            OneNoteXml.InsertAtSelection(target, snippet);
+
+            XElement[] insertedInk = target.Descendants(OneNoteXml.One + "InkDrawing").ToArray();
+            Equal("500,700|535,750", string.Join("|", insertedInk.Select(ink =>
+                (string)ink.Element(OneNoteXml.One + "Position").Attribute("x") + "," +
+                (string)ink.Element(OneNoteXml.One + "Position").Attribute("y"))));
+            Equal("0,1", string.Join(",",
+                insertedInk.Select(ink => (string)ink.Element(OneNoteXml.One + "Position").Attribute("z"))));
+            Equal("13,17|29,31", string.Join("|",
+                insertedInk.Select(ink => (string)ink.Attribute("inkOrigin"))));
+            Equal("AQIDBAUG,BwgJCgsM", string.Join(",",
+                insertedInk.Select(ink => ink.Element(OneNoteXml.One + "Data").Value)));
+            Equal("0,1", string.Join(",",
+                insertedInk.Select(ink => (string)ink.Element(OneNoteXml.One + "ShapeInfo").Attribute("type"))));
+            AssertSinglePostInsertCaret(target);
+        }
+
+        private static void PartiallyPositionedInkGroupIsRejected()
+        {
+            XDocument source = Page(
+                "<one:InkDrawing selected=\"all\"><one:Data>AQID</one:Data></one:InkDrawing>" +
+                "<one:InkDrawing selected=\"all\"><one:Position x=\"10\" y=\"20\"/>" +
+                "<one:Data>BAUG</one:Data></one:InkDrawing>");
+            Throws<InvalidOperationException>(() => OneNoteXml.ExtractSelection(source, null));
+        }
+
+        private static void RelativeInkRequiresTargetPosition()
+        {
+            XDocument snippet = OneNoteXml.ExtractSelection(
+                Page(
+                    "<one:InkDrawing selected=\"all\"><one:Position x=\"10\" y=\"20\"/>" +
+                    "<one:Data>AQID</one:Data></one:InkDrawing>"),
+                null);
+            XDocument target = Page(
+                "<one:Outline><one:OEChildren><one:OE>" +
+                "<one:T selected=\"all\"><![CDATA[]]></one:T>" +
+                "</one:OE></one:OEChildren></one:Outline>");
+            XDocument before = new XDocument(target);
+
+            Throws<InvalidOperationException>(() => OneNoteXml.InsertAtSelection(target, snippet));
+
+            XmlEqual(before, target);
         }
 
         private static void InvalidInkBinaryDataIsRejected()
@@ -407,7 +732,8 @@ namespace Schnellbausteine.Tests
                 "<one:Outline><one:OEChildren><one:OE selected=\"all\">" +
                 "<one:InkDrawing><one:Position x=\"1\" y=\"2\"/><one:Data>AQID</one:Data>" +
                 "</one:InkDrawing></one:OE></one:OEChildren></one:Outline>");
-            Throws<InvalidOperationException>(() => OneNoteXml.ExtractSelection(ancestorOnly, null));
+            XDocument groupedInk = OneNoteXml.ExtractSelection(ancestorOnly, null);
+            Equal("AQID", groupedInk.Descendants(OneNoteXml.One + "Data").Single().Value);
         }
 
         private static void TopLevelInkRoundTripsAtCellAnchor()
@@ -466,6 +792,60 @@ namespace Schnellbausteine.Tests
                 .Where(text => text.Value.Length > 0).Select(text => text.Value)));
             Equal(1, target.Descendants(OneNoteXml.One + "InkDrawing").Count());
             AssertSinglePostInsertCaret(target);
+        }
+
+        private static void MixedInkAndTextInOneOutlineRoundTrips()
+        {
+            XDocument source = Page(
+                "<one:Outline><one:OEChildren><one:OE selected=\"partial\">" +
+                "<one:InkDrawing selected=\"all\"><one:Position x=\"120\" y=\"260\"/>" +
+                "<one:Data>AQID</one:Data></one:InkDrawing>" +
+                "<one:T selected=\"all\"><![CDATA[text]]></one:T>" +
+                "</one:OE></one:OEChildren></one:Outline>");
+
+            XDocument snippet = OneNoteXml.ExtractSelection(source, null);
+            XElement[] roots = snippet.Root.Element(OneNoteXml.Snippet + "Content")
+                .Elements().ToArray();
+
+            Equal(2, roots.Length);
+            Equal("InkDrawing", roots[0].Elements().Single().Name.LocalName);
+            Equal("OE", roots[1].Name.LocalName);
+            Equal("text", roots[1].Descendants(OneNoteXml.One + "T").Single().Value);
+            Equal("AQID", roots[0].Descendants(OneNoteXml.One + "Data").Single().Value);
+            Assert(!roots[1].Descendants(OneNoteXml.One + "InkDrawing").Any(),
+                "Die Ink-Zeichnung wurde doppelt im Text-Root gespeichert.");
+
+            XDocument target = Page(
+                "<one:Outline><one:Position x=\"500\" y=\"700\"/>" +
+                "<one:OEChildren><one:OE><one:T selected=\"all\"><![CDATA[]]></one:T>" +
+                "</one:OE></one:OEChildren></one:Outline>");
+            OneNoteXml.InsertAtSelection(target, snippet);
+
+            Equal("500,700", string.Join(",",
+                target.Descendants(OneNoteXml.One + "InkDrawing")
+                    .Single().Element(OneNoteXml.One + "Position").Attributes()
+                    .Select(attribute => attribute.Value)));
+            Equal("text", target.Descendants(OneNoteXml.One + "T")
+                .Single(element => element.Value == "text").Value);
+            AssertSinglePostInsertCaret(target);
+        }
+
+        private static void MixedInkAndTextUnderSelectedTitleIsCaptured()
+        {
+            XDocument source = Page(
+                "<one:Title selected=\"all\"><one:OE>" +
+                "<one:T><![CDATA[headline]]></one:T>" +
+                "</one:OE></one:Title>" +
+                "<one:InkDrawing selected=\"all\"><one:Position x=\"12\" y=\"18\"/>" +
+                "<one:Data>AQID</one:Data></one:InkDrawing>");
+
+            XDocument snippet = OneNoteXml.ExtractSelection(source, null);
+            XElement[] roots = snippet.Root.Element(OneNoteXml.Snippet + "Content")
+                .Elements().ToArray();
+
+            Equal(2, roots.Length);
+            Equal("headline", roots[0].Descendants(OneNoteXml.One + "T").Single().Value);
+            Equal("AQID", roots[1].Descendants(OneNoteXml.One + "Data").Single().Value);
         }
 
         private static void MixedInkAndImageMaterializesBinary()
@@ -574,14 +954,50 @@ namespace Schnellbausteine.Tests
             AssertSinglePostInsertCaret(target);
         }
 
+        private static void FullySelectedInkGroupPreservesRelativeDrawingPositions()
+        {
+            XDocument source = Page(
+                "<one:Outline><one:OEChildren><one:OE selected=\"all\">" +
+                "<one:InkDrawing><one:Position x=\"120\" y=\"260\"/>" +
+                "<one:Data>AQID</one:Data></one:InkDrawing>" +
+                "<one:InkDrawing><one:Position x=\"155\" y=\"310\"/>" +
+                "<one:Data>BAUG</one:Data></one:InkDrawing>" +
+                "</one:OE></one:OEChildren></one:Outline>");
+
+            XDocument snippet = OneNoteXml.ExtractSelection(source, null);
+            XDocument target = Page(
+                "<one:Outline><one:Position x=\"500\" y=\"700\"/>" +
+                "<one:OEChildren><one:OE><one:T selected=\"all\"><![CDATA[]]></one:T>" +
+                "</one:OE></one:OEChildren></one:Outline>");
+            OneNoteXml.InsertAtSelection(target, snippet);
+
+            Equal("500,700|535,750", string.Join("|", target
+                .Descendants(OneNoteXml.One + "InkDrawing")
+                .Select(ink =>
+                {
+                    XElement position = ink.Element(OneNoteXml.One + "Position");
+                    return (string)position.Attribute("x") + "," +
+                        (string)position.Attribute("y");
+                })));
+            Equal("AQID,BAUG", string.Join(",", target
+                .Descendants(OneNoteXml.One + "InkDrawing")
+                .Select(ink => ink.Element(OneNoteXml.One + "Data").Value)));
+            AssertSinglePostInsertCaret(target);
+        }
+
         private static void AmbiguousMixedInkSelectionsAreRejected()
         {
-            XDocument overlapping = Page(
+            XDocument mixedInOneParagraph = Page(
                 "<one:Outline><one:OEChildren><one:OE selected=\"partial\">" +
                 "<one:InkDrawing selected=\"all\"><one:Data>AQID</one:Data></one:InkDrawing>" +
                 "<one:T selected=\"all\"><![CDATA[text]]></one:T>" +
                 "</one:OE></one:OEChildren></one:Outline>");
-            Throws<InvalidOperationException>(() => OneNoteXml.ExtractSelection(overlapping, null));
+            XDocument mixedFragment = OneNoteXml.ExtractSelection(mixedInOneParagraph, null);
+            Equal(2, mixedFragment.Root.Element(OneNoteXml.Snippet + "Content")
+                .Elements().Count());
+            Equal(1, mixedFragment.Descendants(OneNoteXml.One + "InkDrawing").Count());
+            Equal(1, mixedFragment.Descendants(OneNoteXml.One + "T")
+                .Count(element => element.Value == "text"));
 
             XDocument wholePage = Page(
                 "<one:Outline><one:OEChildren><one:OE><one:T selected=\"all\"><![CDATA[text]]></one:T>" +

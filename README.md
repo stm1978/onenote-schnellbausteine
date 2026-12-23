@@ -1,6 +1,7 @@
 # OneNote Schnellbausteine
 
-**Beta 0.2** von **Stefan Malter | Malter365.de**
+**Entwicklungsstand: Version 1.0 (unveröffentlichter Testkandidat)**
+von **Stefan Malter | Malter365.de**
 
 OneNote Schnellbausteine ist ein bewusst kleines, lokales COM-Add-in für **OneNote
 Desktop unter Windows** (Microsoft 365 bzw. OneNote 2016). Markierte
@@ -21,22 +22,32 @@ kopierten OneMore-Quellcode.
 > Gespeicherte Bausteine unter `%LOCALAPPDATA%\Schnellbausteine\Data` werden
 > dabei nicht gelöscht.
 
-## Beta 0.2 herunterladen und installieren
+## Installationsstatus
+
+> [!CAUTION]
+> **Beta 0.2.5 vorerst nicht zum Einfügen verwenden.** Ein Tester meldet, dass
+> nach dem Einfügen auch vorhandene Originalzeichnungen ihre Rainbow-Farbe
+> verlieren. Der bisherige XML-Pfad schreibt die gesamte Seite zurück.
+> Der noch unveröffentlichte Stand schreibt nur den eindeutig identifizierten
+> Ziel-Textcontainer und neue Formatdefinitionen zurück. Andere Seitenobjekte
+> werden nicht zurückgesendet. Freihand-Bausteine und das Einfügen auf Seiten
+> mit Freihand bleiben vollständig gesperrt.
+> Diese Änderungen sind im veröffentlichten Installer nicht enthalten und
+> stellen keine Reparatur der Ink-Darstellung dar.
+> Zudem blockiert Microsoft Defender den veröffentlichten Installer als
+> `Program:Win32/Contebrew.A!ml`. Die Erkennung ist nicht geklärt;
+> Schutzmaßnahmen nicht umgehen und den Installer nicht weitergeben.
 
 > [!IMPORTANT]
-> Dies ist eine öffentliche Testversion. Bitte wichtige OneNote-Notizbücher wie
-> gewohnt synchronisieren bzw. sichern.
+> Bitte wichtige OneNote-Notizbücher wie gewohnt synchronisieren bzw. sichern.
 
-1. Im Release
-   [**OneNote Schnellbausteine – Beta 0.2**](https://github.com/stm1978/onenote-schnellbausteine/releases/tag/v0.2.0-beta.3)
-   die Datei **`OneNote-Schnellbausteine-Setup-Beta-0.2.exe`** herunterladen.
-2. OneNote vollständig schließen.
-3. Die heruntergeladene Setup-Datei doppelklicken und **Installieren** wählen.
-4. OneNote neu starten.
+Derzeit ist **kein Installer zur Nutzung oder Weitergabe empfohlen**. Die
+Version 1.0 ist noch nicht veröffentlicht und muss erst in
+OneNote validiert werden. Die Defender-Erkennung ist ebenfalls ungeklärt.
 
-Das universelle Setup erkennt automatisch, ob OneNote 32 oder 64 Bit verwendet, und installiert
-die passende Add-in-Version ausschließlich für das aktuelle Windows-Konto.
-Administratorrechte und PowerShell-Befehle sind nicht erforderlich.
+Das vorhandene Setup ist für 32- und 64-Bit-OneNote ausgelegt und installiert
+für das aktuelle Windows-Konto. Version 1.0 ist damit noch nicht
+für die Verteilung freigegeben.
 
 **Voraussetzungen:** Windows 10/11, .NET Framework 4.8 und OneNote Desktop aus
 Microsoft 365 oder OneNote 2016. ARM64 ist im MVP nicht enthalten.
@@ -47,21 +58,26 @@ Gespeicherte Schnellbausteine unter
 `%LOCALAPPDATA%\Schnellbausteine\Data` bleiben bei der Deinstallation
 standardmäßig erhalten.
 
-Die Beta kann bis einschließlich **31. Dezember 2026** vollständig verwendet
-werden. Ab dem 1. Dezember 2026 erscheint bei jedem Add-in-Start ein Hinweis auf
-das Ablaufdatum. Ab dem 1. Januar 2027 sind die Add-in-Funktionen gesperrt; die
-aktuelle Version kann unter [malter365.de](https://www.malter365.de/)
-heruntergeladen werden. Lokale Schnellbausteine werden durch Ablauf, Upgrade
-oder Deinstallation weder gelöscht noch verändert.
+Diese Version hat kein Ablaufdatum und sperrt ihre Funktionen nicht zeitgesteuert.
+Lokale Schnellbausteine werden durch Upgrade oder Deinstallation nicht gelöscht.
 
-> Die Vorabversion ist noch nicht digital signiert. Windows SmartScreen kann
-> deshalb beim ersten Start **Weitere Informationen > Trotzdem ausführen**
-> verlangen. Setup selbst benötigt keine erhöhten Rechte.
+> Die Vorabversion ist noch nicht digital signiert. Die fehlende Signatur ist
+> keine Erklärung oder Entwarnung für die aktuelle Defender-Erkennung.
 
 ## Bedienung
 
-1. Inhalt auf einer OneNote-Seite markieren.
-2. Im Kontextmenü von Text, Outline-Handle, Tabelle oder Freihandauswahl
+Der noch unveröffentlichte Stand unterstützt Text, Listen, Tabellen und Bilder,
+einschließlich mehrerer Tabellen und dazwischen ausgewählter Inhalte innerhalb
+eines Textcontainers. Verschachtelte Tabellen und Auswahlen über mehrere
+Textcontainer werden beim gemeinsamen Speichern abgelehnt. Vor dem
+Namensdialog wird die Seitenstruktur einschließlich Auswahlmarkierungen
+(`piSelection`) aufgenommen. Erkannte ausgewählte Freihandzeichnungen und
+eingebettete Dateien werden sichtbar abgelehnt. Nach der Extraktion wird das
+Fragment zusätzlich auf unterstützte Inhaltsstrukturen geprüft.
+Die Auswahl wird nach dem Dialog nicht erneut gelesen.
+
+1. Text, eine Liste, eine Tabelle oder ein Bild auf einer OneNote-Seite markieren.
+2. Im Kontextmenü von Text oder Outline-Handle
    **Als Schnellbaustein speichern...** wählen und einen eindeutigen Namen
    eingeben. Bei Namenskonflikten wird explizit nachgefragt, ob überschrieben
    oder ein anderer Name verwendet werden soll.
@@ -72,8 +88,8 @@ oder Deinstallation weder gelöscht noch verändert.
    Verwaltung zum Umbenennen oder Löschen nach Bestätigung.
 
 Beim Einfügen ersetzt ein Baustein markierten Text wie in Word. Reine
-Textfragmente werden direkt in den Lauf eingefügt. Blockinhalte (Listen,
-Tabellen, Bilder oder mehrere Absätze) teilen den aktuellen Absatz sicher und
+Textfragmente werden direkt in den Lauf eingefügt. Blöcke wie Listen,
+Tabellen, Bilder oder mehrere Absätze teilen den aktuellen Absatz und
 werden dazwischen eingesetzt. Bei einem technisch nicht eindeutig teilbaren
 Cursor in Hyperlink- oder MathML-Inhalt wird der Baustein hinter dem betroffenen
 Absatz eingefügt; der Spezialinhalt bleibt unverändert. Nach dem Klick auf einen
@@ -81,6 +97,18 @@ Menüeintrag liest der verzögerte STA-Einfügepfad die Seite einschließlich
 `piBinaryDataSelection`. Fehlt die Cursor- oder Auswahlmarkierung oder ist sie
 mehrdeutig, bricht das Add-in sichtbar ab, statt an einer geratenen
 Outline-Position einzufügen.
+
+Der unveröffentlichte Einfügepfad arbeitet auf einer Kopie der gelesenen Seite.
+An OneNote werden ausschließlich der vollständige geänderte Ziel-Outline mit
+seiner bestehenden `objectID`, neue Formatdefinitionen und die im Zielcontainer
+referenzierten bestehenden `TagDef`-Definitionen unverändert gesendet.
+Ob dies den gemeldeten Fehler bei Kategorien behebt, ist in OneNote noch nicht
+geprüft. Unveränderte Originalzeichnungen, Bilder, Titel, andere Outlines und
+unbekannte Seitendaten bleiben außerhalb dieses Updates. Änderungen außerhalb
+des Zielcontainers, fehlende oder doppelte Objekt-IDs sowie Änderungen an
+bestehenden Formatdefinitionen führen zum sichtbaren Abbruch. OneNotes
+Änderungszeitpunkt-Prüfung bleibt aktiv. Dieser Pfad ist automatisiert am
+COM-Adapter geprüft, aber noch nicht im realen OneNote validiert.
 
 Menü, Tastatursteuerung, Escape und Click-away werden vollständig von Office
 bereitgestellt; das Add-in öffnet keine eigene Popup-Oberfläche.
@@ -100,16 +128,11 @@ Alle Daten bleiben lokal unter:
 `catalog.json` enthält nur versionierte Metadaten. Jeder Baustein liegt unter
 einer zufälligen ID als eigene XML-Datei in `snippets`; Namen werden nie als
 Dateinamen verwendet. Schreibvorgänge erfolgen über eine temporäre Datei im
-gleichen Verzeichnis und anschließendes atomisches Ersetzen. Bilder werden als
-Base64-Daten im Fragment gespeichert. OneNote-`TagDef`- und
-`QuickStyleDef`-Abhängigkeiten werden mitgespeichert und beim Einfügen auf die
-Zielseite abgebildet. Neue Fragmente speichern außerdem die aus Outline, Tabelle,
-Bild oder Freihandzeichnung abgeleitete Mindestbreite kulturunabhängig.
-Vollständig markierte Freihandzeichnungen werden mit `Size`, `ShapeInfo`,
-`inkOrigin` und opaken Base64-Daten gespeichert. Eine `callbackID` wird vor dem
-Speichern über OneNote materialisiert; externe `File`-Pfade werden nie
-persistiert. Bestehende Fragmente ohne
-diese optionale Angabe bleiben lesbar und verändern die Zielbreite nicht.
+gleichen Verzeichnis und anschließendes atomisches Ersetzen. OneNote-`TagDef`-
+und `QuickStyleDef`-Abhängigkeiten werden mitgespeichert und beim Einfügen auf
+die Zielseite abgebildet. Bilder werden als Base64 gespeichert. Alte Bausteine
+mit nicht unterstützten Inhalten bleiben auf der Festplatte und können verwaltet
+oder gelöscht werden, werden aber nicht eingefügt.
 
 ## Einschränkungen
 
@@ -118,20 +141,18 @@ diese optionale Angabe bleiben lesbar und verändern die Zielbreite nicht.
 - Nur OneNote Desktop für Windows; nicht OneNote im Web, macOS oder die alte
   Windows-10-Store-App.
 - Keine Cloud-Synchronisierung, Kategorien, KI, Vorlagen oder Platzhalter.
-- Eingebettete Dateien sind nicht Ziel des MVP. Formatierter Text,
-  Überschriften, Listen, OneNote-Tags/Checkboxen, Bilder, ganze Tabellen,
-  vollständige Tabellenzeilen/-spalten, rechteckige Zellbereiche und vollständige
-  Freihandzeichnungen werden unterstützt. Eindeutig getrennte Auswahlwurzeln aus
-  Text, Bild oder genau einer Tabelle können gemeinsam mit einer oder mehreren
-  vollständigen Freihandzeichnungen dokumentgeordnet gespeichert werden.
-- Mehrere Tabellen, nicht rechteckige Zellbereiche, Tabellen mit extern
-  markierten Inhalten, überlappende Auswahlwurzeln sowie partielle oder durch
-  vollständig markierte Seitenvorfahren mehrdeutige Freihandauswahlen werden
-  sicher abgelehnt.
-- Eine Lasso-Auswahl wird nicht offline auf einzelne Striche zugeschnitten.
-  Gespeichert wird ausschließlich ein vollständiger `InkDrawing`-Blob, den
-  OneNote selbst in `piBinaryDataSelection` als eigenständige Binärdaten
-  liefert. Fehlen diese Daten, bricht der Speichervorgang sichtbar ab.
+- Text, Listen, Tabellen und Bilder sind vorgesehen; ihre Verwendung muss im
+  aktuellen Stand noch in OneNote geprüft werden. Eingebettete Dateien,
+  Freihand und unbekannte Fragmentstrukturen werden sichtbar abgelehnt.
+- Das gemeinsame Speichern mehrerer Tabellen einschließlich ausgewähltem Text
+  ist automatisiert geprüft, aber noch nicht im realen OneNote bestätigt.
+- Tester melden für Beta 0.2.5 weiterhin falsche Anordnung zusammengesetzter
+  Zeichnungen und einfarbige Rainbow-Striche. Die XML-Roundtrip-Tests belegen
+  keine originalgetreue Darstellung in OneNote; diese Fehler sind noch offen.
+- Als Schutz vor Farbverlust verweigert der unveröffentlichte Add-in-Stand
+  das Einfügen, sobald die gelesene Zielseite oder der Baustein
+  `InkDrawing` enthält. Der Schutz setzt voraus, dass OneNote die vorhandenen
+  Freihandobjekte im Seitenexport meldet; die reale Validierung steht noch aus.
 - Hyperlink-/MathML-Spezialcursor werden absichtlich nur an einer sicheren
   Absatzgrenze behandelt, damit kein Inhalt verloren geht.
 
@@ -150,8 +171,14 @@ diese optionale Angabe bleiben lesbar und verändern die Zielbreite nicht.
 - **OneNote reagiert nach einem Befehl nicht:** OneNote vollständig schließen und
   neu starten. Bleibt das Problem bestehen, bitte ein
   [GitHub-Issue](https://github.com/stm1978/onenote-schnellbausteine/issues) erstellen.
-- **Bilder fehlen:** Den Baustein erneut speichern. Der Speichervorgang bricht
-  sichtbar ab, wenn OneNote für ein Callback-Bild keine Binärdaten liefert.
+- **Baustein wird abgelehnt:** Diese Variante verwendet keine gespeicherten
+  Bausteine mit Freihand, eingebetteten Dateien oder unbekannten Objekten.
+  Ihre Dateien bleiben erhalten und können in der Verwaltung gelöscht werden.
+- **OneNote meldet beim Einfügen `0x80042001`:** Im Log steht unter
+  `onenote.insert.invalid-xml` eine begrenzte Strukturauswertung des
+  versuchten Updates. Sie enthält keine Notiztexte, Bilddaten, Objekt-IDs
+  oder Attributwerte. Das übrige Log kann andere Diagnosedaten wie Dateipfade
+  und Fehlermeldungen enthalten und sollte vor einer Weitergabe geprüft werden.
 - **Defekter Katalog:** `catalog.json` wird nicht still verworfen. Die
   Fehlermeldung und `addin.log` nennen den betroffenen Pfad; die einzelnen
   Fragmentdateien bleiben erhalten.
@@ -169,9 +196,9 @@ Dispatch-Bindung.
 ```powershell
 .\test.ps1 -Configuration Release -Platform x86
 .\test.ps1 -Configuration Release -Platform x64
-.\installer\Build-Setup.ps1 -Version 0.2.0-beta.1
+.\installer\Build-Setup.ps1 -Version 1.0.0
 .\tests\Test-OneNoteStartup.ps1 `
-    -SetupPath .\artifacts\setup\OneNote-Schnellbausteine-Setup-Beta-0.2.exe
+    -SetupPath .\artifacts\setup\OneNote-Schnellbausteine-Setup-1.0.exe
 ```
 
 Die Build-Ausgaben liegen unter `artifacts\<Plattform>\<Konfiguration>`, Setup
@@ -186,6 +213,11 @@ vollständige DllHost-Lifecycle läuft lokal standardmäßig in `Test-Setup.ps1`
 tatsächlich installierten OneNote Desktop. OneNote muss davor vollständig
 geschlossen sein. Bei einem Tag `v*` wird Setup automatisch an ein GitHub
 Release angehängt.
+
+Die automatisierten XML-Roundtrip-Tests prüfen die Bewahrung der Ink-Daten und
+Rendering-Metadaten sowie die relative Position mehrerer Striche. Ein echter
+OneNote-Desktop-Test ist davon nicht ersetzt: Regenbogenstift-Darstellung und
+räumliche Positionierung müssen in OneNote manuell validiert werden.
 
 Die PowerShell-Skripte bleiben als Entwickler-Fallback verfügbar:
 
@@ -237,12 +269,11 @@ Damit folgt der Einfügepfad wie OneMores öffentlich beschriebenes
 Selection-Range statt einer globalen Outline-Suche, ohne OneMore-Code zu
 übernehmen.
 
-Die Beta-Laufzeit wird ausschließlich anhand der lokalen Windows-Kalenderzeit
-durch eine zentrale Policy bestimmt. Es gibt keine Netzwerkprüfung, Telemetrie
-oder persistierte Uhrzeitkontrolle. Der Start-Hinweis wird erst nach Rückkehr aus
-dem COM-Lifecycle-Callback auf den bestehenden UI-STA gestellt. Nach Ablauf
-prüfen sämtliche Aktionen die Policy erneut, bevor Repository-, OneNote-COM-
-oder Fachdialogzugriffe stattfinden.
+Beim Erfassen von Freihand werden die seitenbezogenen Ink-Positionen in ein
+gemeinsames relatives Koordinatensystem überführt und beim Einfügen gemeinsam
+am Ziel-Outline verankert. Die Ink-Binärdaten und Rendering-XML bleiben dabei
+erhalten. Die tatsächliche Darstellung des Regenbogenstifts und die Positionen
+der Striche müssen zusätzlich in OneNote manuell geprüft werden.
 
 ### Experimenteller OneNote-Realtest
 

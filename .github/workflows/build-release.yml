@@ -91,7 +91,7 @@ jobs:
           $version = if ("${{ github.ref_type }}" -eq "tag") {
             "${{ github.ref_name }}".TrimStart("v")
           } else {
-            "0.2.0-ci.${{ github.run_number }}"
+            "1.0.0-ci.${{ github.run_number }}"
           }
           "value=$version" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
 
@@ -101,17 +101,38 @@ jobs:
 
       - name: Test x86 Setup lifecycle
         shell: powershell
-        run: .\installer\Test-Setup.ps1 -SetupPath "artifacts\setup\OneNote-Schnellbausteine-Setup-Beta-0.2.exe" -Platform x86 -SkipHostActivation
+        run: .\installer\Test-Setup.ps1 -SetupPath "artifacts\setup\OneNote-Schnellbausteine-Setup-1.0.exe" -Platform x86 -SkipHostActivation
 
       - name: Test x64 Setup lifecycle
         shell: powershell
-        run: .\installer\Test-Setup.ps1 -SetupPath "artifacts\setup\OneNote-Schnellbausteine-Setup-Beta-0.2.exe" -Platform x64 -SkipHostActivation
+        run: .\installer\Test-Setup.ps1 -SetupPath "artifacts\setup\OneNote-Schnellbausteine-Setup-1.0.exe" -Platform x64 -SkipHostActivation
 
-      - name: Upload Setup artifact
+      - name: Prepare uniquely named test installer
+        if: github.ref_type != 'tag'
+        shell: powershell
+        run: |
+          $source = "artifacts\setup\OneNote-Schnellbausteine-Setup-1.0.exe"
+          $candidate = "artifacts\setup\OneNote-Schnellbausteine-Setup-1.0-Test-$env:GITHUB_RUN_ID.exe"
+          Copy-Item -LiteralPath $source -Destination $candidate
+          if ((Get-FileHash -LiteralPath $source -Algorithm SHA256).Hash -ne
+              (Get-FileHash -LiteralPath $candidate -Algorithm SHA256).Hash) {
+            throw "Test installer does not match the setup that passed lifecycle checks."
+          }
+
+      - name: Upload test installer
+        if: github.ref_type != 'tag'
         uses: actions/upload-artifact@v4
         with:
-          name: OneNote-Schnellbausteine-Beta-0.2
-          path: artifacts/setup/OneNote-Schnellbausteine-Setup-Beta-0.2.exe
+          name: OneNote-Schnellbausteine-1.0-Test-${{ github.run_id }}
+          path: artifacts\setup\OneNote-Schnellbausteine-Setup-1.0-Test-${{ github.run_id }}.exe
+          if-no-files-found: error
+
+      - name: Upload release installer artifact
+        if: github.ref_type == 'tag'
+        uses: actions/upload-artifact@v4
+        with:
+          name: OneNote-Schnellbausteine-1.0-Release
+          path: artifacts\setup\OneNote-Schnellbausteine-Setup-1.0.exe
           if-no-files-found: error
 
       - name: Create or update GitHub Release
@@ -120,13 +141,13 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          $asset = "artifacts\setup\OneNote-Schnellbausteine-Setup-Beta-0.2.exe"
+          $asset = "artifacts\setup\OneNote-Schnellbausteine-Setup-1.0.exe"
           $release = gh release list --limit 100 --json tagName | ConvertFrom-Json |
             Where-Object tagName -eq "${{ github.ref_name }}"
           if ($release) {
             gh release upload "${{ github.ref_name }}" $asset --clobber
           } else {
-            $releaseTitle = "OneNote Schnellbausteine $([char]0x2013) Beta 0.2"
+            $releaseTitle = "OneNote Schnellbausteine $([char]0x2013) 1.0"
             $arguments = @(
               "release", "create", "${{ github.ref_name }}", $asset,
               "--title", $releaseTitle,
